@@ -100,3 +100,19 @@ jobs:
             exit 1
           fi
           echo "SistemasLineares.html em dia com portable/ e assets/."
+
+  documentos:
+    name: Documentos (links e idiomas)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v7
+
+      - name: Instalar o Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Conferir os documentos
+        run: node tests/Documentos.cjs
