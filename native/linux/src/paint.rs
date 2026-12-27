@@ -372,7 +372,7 @@ impl Canvas {
         }
     }
 
-    pub fn card(&self, rect: Rect, fill: Color, stroke: Color, highlight: Option<Color>) {
+    pub fn card(&self, rect: Rect, fill: Color, stroke: Color) {
         self.rounded_box(
             Frame::new(
                 (rect.x + 1) as f32,
@@ -384,18 +384,6 @@ impl Canvas {
             fill,
             Some(stroke),
         );
-        if let Some(highlight) = highlight {
-            self.rounded_outline(
-                Frame::new(
-                    (rect.x + 4) as f32,
-                    (rect.y + 4) as f32,
-                    (rect.w - 9) as f32,
-                    (rect.h - 9) as f32,
-                    theme::CARD_HIGHLIGHT_RADIUS,
-                ),
-                highlight,
-            );
-        }
     }
 
     pub fn icon(&self, icon: Icon, x: f32, y: f32, width: f32, height: f32, value: Color) {

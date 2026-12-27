@@ -58,7 +58,6 @@ pub const TILE_FILL: Color = Color::rgb(224, 201, 245);
 pub const TILE_STROKE: Color = Color::rgb(186, 148, 219);
 pub const DISABLED_FILL: Color = Color::rgb(42, 37, 47);
 pub const DISABLED_TEXT: Color = Color::rgb(135, 130, 143);
-pub const CARD_HIGHLIGHT: Color = Color::argb(18, 255, 255, 255);
 pub const FIELD_HOVER: Color = Color::rgb(84, 78, 90);
 pub const FOCUS_GLOW: Color = Color::argb(70, 206, 169, 243);
 pub const MINT: Color = Color::rgb(125, 211, 192);
@@ -72,7 +71,6 @@ pub const GRAPH_EDGE: Color = Color::rgb(64, 59, 69);
 pub const STALE_PERCENT: u8 = 70;
 
 pub const CARD_RADIUS: f32 = 16.0;
-pub const CARD_HIGHLIGHT_RADIUS: f32 = 13.0;
 pub const BUTTON_RADIUS: f32 = 10.0;
 pub const FOCUS_RADIUS: f32 = 7.0;
 pub const FIELD_RADIUS: f32 = 9.0;
@@ -110,7 +108,6 @@ pub struct Palette {
     pub solution_muted: Color,
     pub tile_fill: Color,
     pub tile_stroke: Color,
-    pub card_highlight: Option<Color>,
     pub button_face: Color,
     pub button_text: Color,
     pub button_stroke: Color,
@@ -187,7 +184,6 @@ impl Palette {
             solution_muted: DEEP_TEXT,
             tile_fill: TILE_FILL,
             tile_stroke: TILE_STROKE,
-            card_highlight: Some(CARD_HIGHLIGHT),
             button_face: SURFACE,
             button_text: INK,
             button_stroke: BORDER,
@@ -264,7 +260,6 @@ impl Palette {
             solution_muted: system.window_text,
             tile_fill: system.window,
             tile_stroke: system.window_text,
-            card_highlight: None,
             button_face: system.button_face,
             button_text: system.button_text,
             button_stroke: system.button_text,
@@ -544,7 +539,6 @@ mod tests {
         for color in used {
             assert!(allowed.contains(&color), "{color:?}");
         }
-        assert!(palette.card_highlight.is_none());
         assert!(palette.marked_fill.is_none());
         assert_eq!(palette.marked_stroke, Some(system.window_text));
         assert_eq!(palette.canvas, system.window);

@@ -4,6 +4,7 @@ mod comum;
 use std::path::{Path, PathBuf};
 
 use comum::{click, snap, write};
+use sistemas_lineares::layout::{BASE_CLIENT_HEIGHT, BASE_CLIENT_WIDTH};
 use sistemas_lineares::{Button, Handles, Launch, Renderer, create, diagnostics, pump};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
@@ -100,11 +101,11 @@ fn scroll_to_bottom(main: HWND) {
 fn full_page(handles: &Handles, directory: &Path, name: &str) -> windows::core::Result<()> {
     let main = handles.main;
     for _ in 0..3 {
-        let height = diagnostics(main).map_or(810, |state| state.layout.content_h);
-        resize_client(main, 1160, height)?;
+        let height = diagnostics(main).map_or(BASE_CLIENT_HEIGHT, |state| state.layout.content_h);
+        resize_client(main, BASE_CLIENT_WIDTH, height)?;
     }
     snap(main, directory, name)?;
-    resize_client(main, 1160, 810)
+    resize_client(main, BASE_CLIENT_WIDTH, BASE_CLIENT_HEIGHT)
 }
 
 fn fill(handles: &Handles, rows: &[&[&str]]) {
@@ -139,7 +140,7 @@ fn main() -> windows::core::Result<()> {
         high_contrast: contraste.then_some(true),
         renderer,
         idle_delay_ms: 60_000,
-        ..Launch::background((-4000, 0), (1160, 810))
+        ..Launch::background((-4000, 0), (BASE_CLIENT_WIDTH, BASE_CLIENT_HEIGHT))
     })?;
     let dpi = unsafe { GetDpiForWindow(handles.main) };
     if dpi != 96 {
@@ -207,7 +208,7 @@ fn main() -> windows::core::Result<()> {
     snap(main, &directory, "08b-janela-do-usuario-foco-em-limpar")?;
     focus(main, handles.inputs[0][0]);
     keyboard_cues(main, false);
-    resize_client(main, 1160, 810)?;
+    resize_client(main, BASE_CLIENT_WIDTH, BASE_CLIENT_HEIGHT)?;
     click(&handles, Button::Think);
     click(&handles, Button::MethodCramer);
     full_page(&handles, &directory, "09-modo-pensar-cramer-3x3")?;
@@ -246,7 +247,7 @@ fn main() -> windows::core::Result<()> {
     snap(main, &directory, "15a-legenda-longa-3x3")?;
     resize_client(main, 1057, 800)?;
     snap(main, &directory, "15b-legenda-longa-janela-estreita")?;
-    resize_client(main, 1160, 810)?;
+    resize_client(main, BASE_CLIENT_WIDTH, BASE_CLIENT_HEIGHT)?;
     click(&handles, Button::Clear);
     click(&handles, Button::Two);
     snap(main, &directory, "16-aguardando-2x2")?;

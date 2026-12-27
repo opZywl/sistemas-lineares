@@ -14,9 +14,9 @@ pub const AUTHOR_RA: &str = "RA 185964";
 pub const AUTHOR_DESCRIPTION: &str = "Abre https://lucas-lima.xyz/ no navegador padrão.";
 pub const AUTHOR_TOOLTIP: &str = "Visitar lucas-lima.xyz";
 pub const AUTHOR_URL: &str = "https://lucas-lima.xyz/";
-pub const INTRO: &str = "SISTEMAS\nLINEARES.";
+pub const INTRO: &str = "SISTEMAS LINEARES.";
 pub const SUBTITLE: &str = "Preencha os coeficientes: a solução aparece na hora.\nFrações, decimais e potências, sempre com resultado exato.";
-pub const THINK_INTRO: &str = "MODO\nPENSAR.";
+pub const THINK_INTRO: &str = "MODO PENSAR.";
 pub const THINK_SUBTITLE: &str =
     "Como a resposta foi calculada, passo a passo,\ncom o porquê de cada conta.";
 pub const ENTRY_TITLE: &str = "Seu sistema";

@@ -544,7 +544,7 @@ fn tamanhos_guardam_sistemas_separados_e_dica_do_valor_lido() {
     escrever(&h, 0, 0, "1");
     assert_eq!(
         texto(h.helper),
-        "Os três planos se cruzam em (1, 2, 3): esse ponto é a solução do sistema.",
+        "Os três planos se cruzam em (1, 2, 3): esse ponto é a solução do sistema. Arraste o gráfico para girar.",
         "sem potência, a dica volta à legenda do gráfico"
     );
     fechar(&h);

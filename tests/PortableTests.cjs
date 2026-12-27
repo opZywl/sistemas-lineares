@@ -114,18 +114,19 @@ if(graficosFile){
  const divergencias=[];
  for(const linha of fs.readFileSync(graficosFile,'utf8').split(/\r?\n/)){
   if(!linha)continue;
-  const [dimensao,celulas,largura,altura,unidade,contraste,legenda,esperado]=linha.split('\t'),n=Number(dimensao),valores=celulas.split('|');
+  const [dimensao,celulas,largura,altura,unidade,contraste,lado,baixo,legenda,esperado]=linha.split('\t'),n=Number(dimensao),valores=celulas.split('|');
   check(valores.length===n*(n+1)&&esperado!==undefined,`linha malformada no corpus de gráficos: ${linha.slice(0,120)}`);
   const model=preencherSistema(n,Array.from({length:n},(_,row)=>valores.slice(row*(n+1),(row+1)*(n+1))));
   const motion=new G.Motion();
   motion.update(model.sketch(),0,false);
+  motion.turn(Number(lado),Number(baixo),0);
   const obtido=G.describe(motion.scene(1e9,Number(largura),Number(altura),Number(unidade),contraste==='1')),texto=model.helper();
   cenas++;
   if(texto===legenda&&obtido===esperado)continue;
   const rust=esperado.split(';'),js=obtido.split(';');
   let item=0;
   while(item<rust.length&&rust[item]===js[item])item++;
-  divergencias.push(`${n}x${n} ${celulas} ${largura}x${altura} unidade ${unidade} contraste ${contraste}\n  legenda Rust:       ${legenda}\n  legenda JavaScript: ${texto}\n  item ${item}: Rust ${rust[item]??'(fim)'} / JavaScript ${js[item]??'(fim)'}`);
+  divergencias.push(`${n}x${n} ${celulas} ${largura}x${altura} unidade ${unidade} contraste ${contraste} giro ${lado},${baixo}\n  legenda Rust:       ${legenda}\n  legenda JavaScript: ${texto}\n  item ${item}: Rust ${rust[item]??'(fim)'} / JavaScript ${js[item]??'(fim)'}`);
  }
  if(divergencias.length)console.error(divergencias.slice(0,10).join('\n'));
  check(divergencias.length===0,`${divergencias.length} cenas do gráfico diferentes do Rust`);
@@ -214,6 +215,7 @@ const campo=(row,column)=>({row,column,selectAll:true});
 const preencher=(model,linhas)=>{const dimension=model.dimension();linhas.forEach((valores,row)=>valores.forEach((texto,column)=>model.setInput(row,inputColumn(dimension,column),texto)));};
 const resultado=stale=>({kind:'result',stale});
 const faltando=(missing,invalid)=>({kind:'waiting',waiting:{kind:'missing',missing,invalid}});
+const gira=texto=>`${texto} ${G.TURN_HINT}`;
 const cenario=(nome,teste)=>{cenarios++;try{teste();}catch(error){error.message=`${nome}: ${error.message}`;throw error;}};
 cenario('estado_inicial',()=>{
  const model=new Model();
@@ -679,7 +681,7 @@ cenario('esboco_do_exemplo_3x3_e_dos_casos_degenerados',()=>{
  model.changeDimension(3);
  model.fillExample();
  igual(model.sketch().verdict,{kind:'point',at:[1,2,3],coordinates:['1','2','3']},'ponto do exemplo 3×3');
- igual(model.helper(),'Os três planos se cruzam em (1, 2, 3): esse ponto é a solução do sistema.','legenda do 3×3');
+ igual(model.helper(),gira('Os três planos se cruzam em (1, 2, 3): esse ponto é a solução do sistema.'),'legenda do 3×3');
  model=new Model();
  preencher(model,[['1','1','2'],['2','2','4']]);
  igual(model.sketch().verdict,{kind:'line'},'retas coincidentes');
@@ -700,18 +702,18 @@ cenario('esboco_do_exemplo_3x3_e_dos_casos_degenerados',()=>{
  model.changeDimension(3);
  preencher(model,[['1','1','1','1'],['1','-1','0','0'],['2','0','1','1']]);
  igual(model.sketch().verdict,{kind:'line'},'planos numa reta');
- igual(model.helper(),G.SHARED_LINE,'legenda da reta comum');
+ igual(model.helper(),gira(G.SHARED_LINE),'legenda da reta comum');
  preencher(model,[['1','1','1','1'],['2','2','2','2'],['0','0','0','0']]);
  igual(model.sketch().verdict,{kind:'plane'},'planos coincidentes');
- igual(model.helper(),G.COINCIDENT_PLANES,'legenda dos planos coincidentes');
+ igual(model.helper(),gira(G.COINCIDENT_PLANES),'legenda dos planos coincidentes');
  preencher(model,[['1','1','1','1'],['0','0','0','0'],['0','0','0','0']]);
- igual(model.helper(),'As outras equações valem para qualquer ponto (0 = 0), então todo o plano da equação 1 é solução.','legenda do plano solução');
+ igual(model.helper(),gira('As outras equações valem para qualquer ponto (0 = 0), então todo o plano da equação 1 é solução.'),'legenda do plano solução');
  preencher(model,[['1','1','1','1'],['1','1','1','2'],['1','1','1','3']]);
  igual(model.sketch().verdict,{kind:'nothing',rank:1},'planos paralelos');
- igual(model.helper(),G.PARALLEL_PLANES,'legenda dos paralelos');
+ igual(model.helper(),gira(G.PARALLEL_PLANES),'legenda dos paralelos');
  preencher(model,[['1','0','0','0'],['0','1','0','0'],['1','1','0','1']]);
  igual(model.sketch().verdict,{kind:'nothing',rank:2},'prisma');
- igual(model.helper(),G.NO_COMMON_POINT,'legenda do prisma');
+ igual(model.helper(),gira(G.NO_COMMON_POINT),'legenda do prisma');
 });
 cenario('esboco_normaliza_numeros_enormes_e_espera_o_enter',()=>{
  let model=new Model();
@@ -843,15 +845,15 @@ grafico('legendas_de_cada_caso',()=>{
  igual(G.caption(G.blank(3)),G.INTRO_THREE,'apresentação 3×3');
  const sketch=G.blank(3);
  sketch.rows[0]=plano3(1,0,0,1);
- igual(G.caption(sketch),'Preencha as equações 2 e 3 para ver onde os planos se cruzam.','duas faltando');
+ igual(G.caption(sketch),gira('Preencha as equações 2 e 3 para ver onde os planos se cruzam.'),'duas faltando');
  sketch.rows[1]={kind:'trivial'};
  sketch.rows[2]={kind:'partial'};
- igual(G.caption(sketch),'Preencha a equação 3 para ver onde os planos se cruzam.','uma faltando');
+ igual(G.caption(sketch),gira('Preencha a equação 3 para ver onde os planos se cruzam.'),'uma faltando');
  const duas=G.blank(2);
  duas.rows[1]=reta(1,1,1);
  igual(G.caption(duas),'Preencha a equação 1 para ver onde as retas se cruzam.','a primeira faltando');
  igual(G.caption(exemplo2()),'As retas se cruzam em (2, 1): esse ponto é a solução do sistema.','exemplo 2×2');
- igual(G.caption(exemplo3()),'Os três planos se cruzam em (1, 2, 3): esse ponto é a solução do sistema.','exemplo 3×3');
+ igual(G.caption(exemplo3()),gira('Os três planos se cruzam em (1, 2, 3): esse ponto é a solução do sistema.'),'exemplo 3×3');
  igual(G.caption({...exemplo2(),verdict:{kind:'point',at:null,coordinates:['1e200','2']}}),'A solução é (1e200, 2), longe demais para caber no gráfico.','longe demais');
  igual(G.caption({...exemplo2(),verdict:{kind:'waiting'}}),G.WAITING,'esperando o Enter');
  igual(G.caption({dimension:2,rows:[reta(1,1,2),reta(2,2,4)],verdict:{kind:'line'}}),G.COINCIDENT_LINES,'coincidentes');
@@ -859,9 +861,9 @@ grafico('legendas_de_cada_caso',()=>{
  igual(G.caption({dimension:2,rows:[reta(1,1,2),reta(1,1,3)],verdict:{kind:'nothing',rank:1}}),G.PARALLEL_LINES,'paralelas');
  igual(G.caption({dimension:2,rows:[reta(1,1,2),{kind:'impossible',constant:'5'}],verdict:{kind:'nothing',rank:1}}),'A equação 2 diz que 0 = 5, o que nunca acontece: o sistema não tem solução.','equação impossível');
  igual(G.caption({dimension:3,rows:[{kind:'trivial'},{kind:'trivial'},{kind:'trivial'}],verdict:{kind:'everything'}}),G.EVERYTHING_THREE,'espaço inteiro');
- igual(G.caption({dimension:3,rows:[{kind:'trivial'},plano3(1,1,1,1),{kind:'trivial'}],verdict:{kind:'plane'}}),'As outras equações valem para qualquer ponto (0 = 0), então todo o plano da equação 2 é solução.','plano solução');
+ igual(G.caption({dimension:3,rows:[{kind:'trivial'},plano3(1,1,1,1),{kind:'trivial'}],verdict:{kind:'plane'}}),gira('As outras equações valem para qualquer ponto (0 = 0), então todo o plano da equação 2 é solução.'),'plano solução');
  igual(G.caption({...exemplo2(),rows:[{kind:'huge'},reta(1,1,1)]}),G.HUGE,'valores enormes');
- igual(G.caption({dimension:3,rows:[plano3(1,0,0,0),plano3(0,1,0,0),plano3(1,1,0,1)],verdict:{kind:'nothing',rank:2}}),G.NO_COMMON_POINT,'prisma');
+ igual(G.caption({dimension:3,rows:[plano3(1,0,0,0),plano3(0,1,0,0),plano3(1,1,0,1)],verdict:{kind:'nothing',rank:2}}),gira(G.NO_COMMON_POINT),'prisma');
  igual(G.GRAPH_NAME,'Gráfico do sistema','nome acessível do gráfico');
 });
 grafico('janela_contem_origem_ponto_e_pes',()=>{
@@ -895,10 +897,91 @@ grafico('cena_2d_em_repouso_fica_dentro_da_area',()=>{
 grafico('cena_3d_em_repouso_tem_planos_ordenados_e_ponto',()=>{
  const itens=emRepouso(exemplo3(),147,70);
  dentroDaArea(itens,147,70,0.01);
- igual(itens.filter(item=>ehReta(item)&&item.shape.kind==='polygon').length,3,'três planos preenchidos');
- igual(itens.filter(item=>item.ink==='m').length,3,'três retas de encontro');
+ igual(['r0','r1','r2'].map(ink=>itens.filter(item=>item.ink===ink&&item.shape.kind==='polygon').length),[1,2,4],'pedaços de cada plano');
+ check(itens.some(item=>item.ink==='m'),'bordas de encontro');
  igual(itens.filter(item=>item.ink==='o').length,1,'um ponto');
  igual(textos(itens),['x','z','y'],'rótulos dos eixos');
+});
+const POSES=[[45,25],[0,8],[12,40],[90,25],[118,60],[165,82],[180,33],[201,12],[249,55],[270,25],[299,71],[346.5,18.5]];
+const sistemas3=()=>[
+ exemplo3(),
+ {dimension:3,rows:[plano3(1,0,0,1),plano3(0,1,0,-1),plano3(0,0,1,2)],verdict:{kind:'point',at:[1,-1,2],coordinates:['1','-1','2']}},
+ {dimension:3,rows:[plano3(1,1,1,1),plano3(1,1,1,2),plano3(1,-1,0,0)],verdict:{kind:'nothing',rank:2}},
+ {dimension:3,rows:[plano3(1,1,1,3),plano3(1,-1,0,0),plano3(2,0,1,3)],verdict:{kind:'line'}},
+ {dimension:3,rows:[plano3(1,2,3,4),plano3(2,4,6,8),plano3(3,6,9,12)],verdict:{kind:'plane'}},
+ {dimension:3,rows:[{kind:'trivial'},plano3(0,1,0,-7),plano3(3,1,-2,-9)],verdict:{kind:'line'}}
+];
+grafico('ondas_iguais_as_da_biblioteca',()=>{
+ for(let passo=-1440;passo<=1440;passo++){
+  const graus=passo/2,[seno,cosseno]=G.wave(graus),angulo=graus*Math.PI/180;
+  check(Math.abs(seno-Math.sin(angulo))<1e-14&&Math.abs(cosseno-Math.cos(angulo))<1e-14,`${graus} graus`);
+ }
+});
+grafico('caixa_girada_fica_dentro_da_area',()=>{
+ for(const sketch of sistemas3())for(const [turn,tilt] of POSES){
+  const motion=new G.Motion();
+  motion.update(sketch,0,false);
+  motion.turn((G.REST_POSE.turn-turn)/G.TURN_SPEED,(tilt-G.REST_POSE.tilt)/G.TURN_SPEED,0);
+  igual(motion.pose(0),{turn,tilt},'ângulo pedido');
+  for(const [largura,altura] of [[291,212],[163,78],[128,240]]){
+   const itens=motion.scene(0,largura,altura,1,false),letras=itens.filter(item=>item.shape.kind==='text');
+   dentroDaArea(itens,largura,altura,0.01);
+   igual(letras.length,3,'uma letra por eixo');
+   for(const {shape:{at}} of letras)check(at.x>0&&at.x<largura&&at.y>0&&at.y<altura+G.TEXT_HEIGHT/2,`letra dentro da área em ${turn}°, ${tilt}°`);
+  }
+ }
+});
+grafico('arrastar_gira_e_o_duplo_clique_volta',()=>{
+ const motion=new G.Motion(),cena=agora=>motion.scene(agora,291,212,1,false);
+ motion.update(exemplo3(),0,false);
+ const parado=cena(0);
+ igual(motion.straighten(0,true),false,'já está na posição inicial');
+ motion.turn(30,10,0);
+ igual(motion.pose(0),{turn:30,tilt:30},'gira junto com o arrasto');
+ check(!mesmoValor(cena(0),parado),'a cena muda');
+ check(!motion.busy(0,false),'arrastar não deixa animação pendente');
+ motion.turn(0,1000,0);
+ igual(motion.pose(0).tilt,G.TILT_HIGH,'limite de cima');
+ motion.turn(0,-1000,0);
+ igual(motion.pose(0).tilt,G.TILT_LOW,'limite de baixo');
+ motion.turn(-500,0,0);
+ igual(motion.pose(0).turn,280,'a volta completa recomeça em zero');
+ igual(motion.straighten(1,true),true,'duplo clique volta');
+ check(motion.busy(1,false),'a volta é animada');
+ igual(motion.pose(1).turn,-80,'volta pelo lado mais curto');
+ const meio=motion.pose(1+G.RETURN/2);
+ check(meio.turn>-80&&meio.turn<G.REST_POSE.turn,'no meio do caminho');
+ check(!motion.busy(1+G.RETURN,false),'a volta termina');
+ check(mesmoValor(cena(1+G.RETURN),parado),'termina igual ao começo');
+ motion.turn(20,0,2);
+ igual(motion.straighten(2,false),true,'volta sem animação');
+ check(!motion.busy(2,false)&&mesmoValor(cena(2),parado),'sem animação chega na hora');
+ motion.turn(20,0,3);
+ motion.update(sistemas3()[1],3,true);
+ igual(motion.pose(9).turn,35,'o ângulo escolhido continua');
+ igual([G.sketchTurns(G.blank(3)),G.sketchTurns(exemplo3()),G.sketchTurns(exemplo2())],[false,true,false],'só gira com algum plano desenhado');
+});
+grafico('caixa_acena_quando_a_solucao_aparece',()=>{
+ const antes={...exemplo3(),verdict:{kind:'pending'}};
+ antes.rows[2]={kind:'partial'};
+ const motion=new G.Motion();
+ motion.update(antes,0,false);
+ motion.update(exemplo3(),1,true);
+ igual(motion.pose(1),{...G.REST_POSE},'começa parada');
+ const meio=motion.pose(1+G.SWAY_TIME/2);
+ check(Math.abs(meio.turn-(G.REST_POSE.turn-G.SWAY))<1e-9&&meio.tilt===G.REST_POSE.tilt,'vai até o fim do aceno');
+ check(motion.busy(1+G.SWAY_TIME-0.01,true),'ainda acenando');
+ igual(motion.pose(1+G.SWAY_TIME),{...G.REST_POSE},'volta sozinha');
+ motion.turn(0,0,1+G.SWAY_TIME/2);
+ igual(motion.pose(9),meio,'segurar a caixa interrompe o aceno');
+ const parado=new G.Motion();
+ parado.update(antes,0,false);
+ parado.update(exemplo3(),1,false);
+ igual(parado.pose(1+G.SWAY_TIME/2),{...G.REST_POSE},'sem animações não acena');
+ const plano=new G.Motion();
+ plano.update(G.blank(2),0,false);
+ plano.update(exemplo2(),1,true);
+ igual(plano.pose(1+G.SWAY_TIME/2),{...G.REST_POSE},'o 2×2 não acena');
 });
 grafico('secao_do_plano_no_cubo_e_convexa',()=>{
  const baixo=[-1,-1,-1],alto=[1,1,1];
@@ -938,7 +1021,7 @@ grafico('linha_que_some_desbota_e_volta_sem_redesenhar',()=>{
  editando.rows[1]={kind:'partial'};
  editando.verdict={kind:'pending'};
  motion.update(editando,10,true);
- const fantasma=motion.scene(10.1,252,120,1,false).find(item=>item.ink==='r1'&&item.shape.kind==='segment'&&item.shape.width===2).alpha;
+ const fantasma=motion.scene(10.1,252,120,1,false).find(item=>item.ink==='r1'&&item.shape.kind==='segment'&&item.shape.width===G.LINE).alpha;
  check(fantasma>0&&fantasma<1,'a reta desbota');
  check(motion.busy(10.1,false)&&!motion.busy(10+G.VANISH+G.PULSE*4,false),'o desbotamento termina');
  check(!motion.scene(11,252,120,1,false).some(item=>item.ink==='r1'),'a reta some');

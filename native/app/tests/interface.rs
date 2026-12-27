@@ -924,11 +924,11 @@ fn primeira_pintura_escura_sem_branco() {
         );
     }
     assert_eq!(
-        imagem.cor(900, 320),
+        imagem.cor(900, 240),
         theme::ACCENT,
         "card de resultado lilás"
     );
-    let tinta = imagem.conta((79, 36, 329, 64), |cor| distancia(cor, theme::INK) < 60);
+    let tinta = imagem.conta((79, 25, 329, 53), |cor| distancia(cor, theme::INK) < 60);
     assert!(tinta > 50, "texto da marca desenhado ({tinta} pixels)");
     fechar(&h);
 }
@@ -945,14 +945,14 @@ fn fallback_gdi_continua_visivel() {
         "fundo via {}",
         imagem.metodo
     );
-    assert_eq!(imagem.cor(900, 320), theme::ACCENT, "card de resultado");
-    let marca = imagem.conta((79, 36, 329, 64), |cor| distancia(cor, theme::INK) < 120);
+    assert_eq!(imagem.cor(900, 240), theme::ACCENT, "card de resultado");
+    let marca = imagem.conta((79, 25, 329, 53), |cor| distancia(cor, theme::INK) < 120);
     assert!(marca > 40, "texto da marca no fallback ({marca})");
-    let titulo = imagem.conta((696, 465, 1091, 505), |cor| {
+    let titulo = imagem.conta((696, 385, 1091, 425), |cor| {
         distancia(cor, theme::CANVAS) < 120
     });
     assert!(titulo > 100, "título vazio no fallback ({titulo})");
-    let pilula = imagem.conta((62, 345, 142, 377), |cor| {
+    let pilula = imagem.conta((66, 265, 146, 297), |cor| {
         distancia(cor, theme::ACCENT) < 30
     });
     assert!(
@@ -961,7 +961,7 @@ fn fallback_gdi_continua_visivel() {
     );
     clicar(&h, Button::Example);
     let resolvida = capturar(h.main);
-    let tile = resolvida.conta((702, 406, 1085, 464), |cor| {
+    let tile = resolvida.conta((702, 326, 1085, 384), |cor| {
         distancia(cor, theme::TILE_FILL) < 20
     });
     assert!(tile > 5000, "tile de valor no fallback ({tile})");
@@ -997,16 +997,16 @@ fn alto_contraste_reage_ao_vivo() {
         imagem.metodo
     );
     assert_eq!(
-        imagem.cor(900, 320),
+        imagem.cor(900, 240),
         sistema.window,
         "card de resultado sem lilás no alto contraste"
     );
     assert_eq!(
-        imagem.cor(68, 349),
+        imagem.cor(72, 281),
         sistema.highlight,
         "pílula do 2×2 com COLOR_HIGHLIGHT"
     );
-    let campo = imagem.cor(110, 470);
+    let campo = imagem.cor(110, 390);
     assert_eq!(campo, sistema.window, "interior do campo com COLOR_WINDOW");
     let brush = unsafe {
         SendMessageW(
@@ -1025,7 +1025,7 @@ fn alto_contraste_reage_ao_vivo() {
         theme::CANVAS,
         "volta ao tema escuro sem reiniciar"
     );
-    assert_eq!(escura.cor(900, 320), theme::ACCENT);
+    assert_eq!(escura.cor(900, 240), theme::ACCENT);
     force_high_contrast(h.main, None);
     unsafe {
         SendMessageW(h.main, WM_SYSCOLORCHANGE, None, None);
@@ -1250,6 +1250,7 @@ fn dpi_por_monitor_recria_fontes_e_layout() {
 fn janela_minima_rola_e_mantem_o_foco_visivel() {
     let h = janela();
     clicar(&h, Button::Three);
+    focar(&h, h.inputs[2][0]);
     unsafe {
         let _ = SetWindowPos(
             h.main,
@@ -1272,7 +1273,7 @@ fn janela_minima_rola_e_mantem_o_foco_visivel() {
     unsafe {
         let _ = GetClientRect(h.main, &mut cliente);
     }
-    let campo = diag.layout.fields[0][0];
+    let campo = diag.layout.fields[2][0];
     assert!(diag.scroll.1 > 0, "rolou até o campo focado");
     assert!(
         campo.y - diag.scroll.1 >= 0 && campo.bottom() - diag.scroll.1 <= cliente.bottom,

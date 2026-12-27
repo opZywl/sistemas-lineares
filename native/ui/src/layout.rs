@@ -49,9 +49,9 @@ impl Rect {
 }
 
 pub const MIN_WIDTH: i32 = 1040;
-pub const MIN_HEIGHT: i32 = 760;
+pub const MIN_HEIGHT: i32 = 700;
 pub const BASE_CLIENT_WIDTH: i32 = 1160;
-pub const BASE_CLIENT_HEIGHT: i32 = 810;
+pub const BASE_CLIENT_HEIGHT: i32 = 840;
 pub const MIN_WINDOW_WIDTH: i32 = 640;
 pub const MIN_WINDOW_HEIGHT: i32 = 480;
 
@@ -215,7 +215,8 @@ pub struct Layout {
     pub sheet_content: Rect,
 }
 
-pub const SHEET_TOP: i32 = 238;
+pub const HEADER_LINE: i32 = 70;
+pub const SHEET_TOP: i32 = 158;
 pub const SHEET_CONTENT_TOP: i32 = 142;
 pub const SHEET_PADDING: i32 = 26;
 pub const FOOTER_GAP: i32 = 19;
@@ -228,9 +229,11 @@ pub const GRAPH_GAP: i32 = 10;
 pub const GRAPH_INSET: i32 = 4;
 pub const GRAPH_MIN_HEIGHT: i32 = 56;
 pub const CAPTION_GAP: i32 = 16;
+pub const CAPTION_WIDTH: i32 = 252;
 pub const CARD_BOTTOM: i32 = 22;
 pub const ACTION_GAP: i32 = 20;
 pub const DIMENSION_WIDTH: i32 = 210;
+pub const SUBTITLE_WIDTH: i32 = 424;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Keycap {
@@ -378,9 +381,9 @@ pub fn compute(scale: f32, width: i32, height: i32, dimension: usize, metrics: M
     let content_h = d(scale, height);
     let left = ((width - 84) as f32 * 0.59) as i32;
     let right = width - 84 - left;
-    let card_height = height - 300;
-    let entry = place(root, 32, 238, left, card_height);
-    let solution = place(root, 52 + left, 238, right, card_height);
+    let card_height = height - SHEET_TOP - FOOTER_ZONE;
+    let entry = place(root, 32, SHEET_TOP, left, card_height);
+    let solution = place(root, 52 + left, SHEET_TOP, right, card_height);
     let separator_left = d(scale, 32);
     let mut layout = Layout {
         scale,
@@ -391,22 +394,22 @@ pub fn compute(scale: f32, width: i32, height: i32, dimension: usize, metrics: M
         content_h,
         separator: Rect::new(
             separator_left,
-            d(scale, 86),
+            d(scale, HEADER_LINE),
             content_w - d(scale, 32) - separator_left + 1,
             1,
         ),
-        logo: place(root, 32, 29, 35, 35),
-        brand: place(root, 79, 36, 250, 28),
-        author: place(root, width - 344, 28, 312, 42),
-        intro: place(root, 30, 104, 370, 115),
-        subtitle: place(root, 418, 156, width - 450, 62),
+        logo: place(root, 32, 18, 35, 35),
+        brand: place(root, 79, 25, 250, 28),
+        author: place(root, width - 344, 14, 312, 42),
+        intro: place(root, 22, 82, 460, 56),
+        subtitle: place(root, width - 32 - SUBTITLE_WIDTH, 93, SUBTITLE_WIDTH, 48),
         entry,
         solution,
         entry_icon: place(entry, 26, 26, 26, 26),
         entry_title: place(entry, 65, 20, left - 90, 33),
         entry_description: place(entry, 26, 59, left - 52, 25),
-        two: place(entry, 26, 103, 88, 40),
-        three: place(entry, 120, 103, 88, 40),
+        two: place(entry, 26 + TRACK_INSET, 103, 88, 40),
+        three: place(entry, 120 + TRACK_INSET, 103, 88, 40),
         dimension_text: place(entry, left - 26 - DIMENSION_WIDTH, 167, DIMENSION_WIDTH, 24),
         grid_label: place(entry, 26, 168, left - 64 - DIMENSION_WIDTH, 22),
         example: place(entry, left - 138 - ACTION_GAP - 155, 102, 155, 42),
@@ -449,7 +452,7 @@ pub fn compute(scale: f32, width: i32, height: i32, dimension: usize, metrics: M
         for column in 0..dimension {
             layout.fields[row][column] = place(entry, x, y, field_width, 46);
             x += field_width;
-            layout.operators[row][column] = place(entry, x + 2, y + 9, 22, 28);
+            layout.operators[row][column] = place(entry, x + 2, y, 22, 46);
             x += 26;
         }
         layout.fields[row][3] = place(entry, x, y, field_width, 46);
@@ -464,7 +467,7 @@ pub fn compute(scale: f32, width: i32, height: i32, dimension: usize, metrics: M
     for index in 0..3 {
         let tile = place(solution, 26, 168 + index as i32 * 62, right - 52, 58);
         layout.tiles[index] = tile;
-        layout.tile_names[index] = place(tile, 18, 9, 35, 40);
+        layout.tile_names[index] = place(tile, 18, 17, 35, 36);
         layout.tile_values[index] = Rect::new(
             tile.x + d(scale, 68),
             tile.y + d(scale, 7),
@@ -477,7 +480,8 @@ pub fn compute(scale: f32, width: i32, height: i32, dimension: usize, metrics: M
     let band_top = rows_bottom + GRAPH_GAP;
     let band = card_height - CARD_BOTTOM - band_top;
     if band >= GRAPH_MIN_HEIGHT {
-        let plot_width = ((band - 2 * GRAPH_INSET) * 21 / 10).min((left - 52) * 44 / 100);
+        let plot_width = ((band - 2 * GRAPH_INSET) * 21 / 10)
+            .min(left - 52 - GRAPH_INSET - 2 * CAPTION_GAP - CAPTION_WIDTH);
         let graph = place(entry, 26, band_top, left - 52, band);
         let inset = d(scale, GRAPH_INSET);
         let plot = Rect::new(

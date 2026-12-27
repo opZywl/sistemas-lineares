@@ -1369,14 +1369,7 @@ impl Painter<'_> {
         }
     }
 
-    pub fn card(
-        &self,
-        rect: Rect,
-        fill: Color,
-        stroke: Color,
-        highlight: Option<Color>,
-        scale: f32,
-    ) {
+    pub fn card(&self, rect: Rect, fill: Color, stroke: Color, scale: f32) {
         self.rounded_box(
             Frame::new(
                 (rect.x + 1) as f32,
@@ -1388,19 +1381,6 @@ impl Painter<'_> {
             fill,
             Some(stroke),
         );
-        if let Some(highlight) = highlight {
-            self.rounded_outline(
-                Frame::new(
-                    (rect.x + 4) as f32,
-                    (rect.y + 4) as f32,
-                    (rect.w - 9) as f32,
-                    (rect.h - 9) as f32,
-                    theme::CARD_HIGHLIGHT_RADIUS * scale,
-                ),
-                highlight,
-                false,
-            );
-        }
     }
 
     pub fn icon(&self, icon: Icon, x: f32, y: f32, width: f32, height: f32, value: Color) {

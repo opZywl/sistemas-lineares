@@ -1248,7 +1248,10 @@ fn janela_minima_rola_nos_dois_eixos() {
         640.0,
         480.0,
     );
-    assert_eq!(harness.state().content_size(), (1040, 760));
+    assert_eq!(
+        harness.state().content_size(),
+        (layout::MIN_WIDTH, layout::MIN_HEIGHT)
+    );
     for rotulo in [model::EXAMPLE_LABEL, model::CLEAR_LABEL] {
         let botao = harness.get_by_label(rotulo).rect();
         assert!(
@@ -1330,7 +1333,7 @@ fn grafico_e_uma_imagem_descrita_pela_legenda() {
         Some(graph::INTRO_THREE)
     );
     clicar(&mut harness, model::EXAMPLE_LABEL);
-    let legenda = "Os três planos se cruzam em (1, 2, 3): esse ponto é a solução do sistema.";
+    let legenda = "Os três planos se cruzam em (1, 2, 3): esse ponto é a solução do sistema. Arraste o gráfico para girar.";
     assert_eq!(descricao_do_grafico(&harness).as_deref(), Some(legenda));
     assert!(texto_visivel(&harness, legenda));
     harness.check_accessibility();
@@ -1489,7 +1492,7 @@ fn painel_tem_fundo_contorno_de_um_pixel_e_cantos_redondos() {
 fn grafico_pinta_retas_ponto_e_rotulos_dentro_da_area() {
     let mut harness = janela();
     let paleta = *harness.state().palette();
-    assert_eq!(grafico(&harness).rect().size(), egui::vec2(256.0, 180.0));
+    assert_eq!(grafico(&harness).rect().size(), egui::vec2(294.0, 260.0));
     let vazio = formas_do_grafico(&harness);
     let pontinhos = vazio
         .iter()
@@ -1498,7 +1501,7 @@ fn grafico_pinta_retas_ponto_e_rotulos_dentro_da_area() {
                 if circulo.fill == color(paleta.graph_texture) && circulo.radius < 1.0)
         })
         .count();
-    assert_eq!(pontinhos, 32 * 22, "textura cobre a área de 256 × 180");
+    assert_eq!(pontinhos, 37 * 32, "textura cobre a área de 294 × 260");
     assert_eq!(textos(&vazio), ["x", "y"]);
     clicar(&mut harness, model::EXAMPLE_LABEL);
     let formas = formas_do_grafico(&harness);
@@ -1507,10 +1510,6 @@ fn grafico_pinta_retas_ponto_e_rotulos_dentro_da_area() {
         assert!(
             cheios.contains(&color(paleta.graph_rows[linha])),
             "reta {linha} na cor do seu número"
-        );
-        assert!(
-            cheios.contains(&tint(paleta.graph_rows[linha], 0.14)),
-            "brilho da reta {linha}"
         );
     }
     assert!(
@@ -1566,31 +1565,20 @@ fn tres_por_tres_mostra_os_planos_e_as_retas_de_encontro() {
     let cheios = preenchimentos(&formas);
     for linha in 0..3 {
         assert!(
-            cheios.contains(&tint(paleta.graph_rows[linha], 0.26)),
+            cheios.contains(&tint(paleta.graph_rows[linha], graph::PLANE_FILL)),
             "plano {linha} translúcido"
         );
     }
-    let contornos = formas
-        .iter()
-        .filter(|forma| {
-            matches!(forma, egui::Shape::Path(caminho)
-            if caminho.closed
-                && caminho.fill == Color32::TRANSPARENT
-                && (0..3).any(|linha| {
-                    caminho.stroke.color
-                        == ColorMode::Solid(tint(paleta.graph_rows[linha], 0.95))
-                }))
-        })
-        .count();
-    assert_eq!(contornos, 3, "cada plano tem contorno na sua cor");
-    let encontros = formas
-        .iter()
-        .filter(|forma| {
-            matches!(forma, egui::Shape::Path(caminho)
-                if caminho.closed && caminho.fill == tint(paleta.graph_meet, 0.5))
-        })
-        .count();
-    assert_eq!(encontros, 3, "três retas de encontro entre os planos");
+    for linha in 0..3 {
+        assert!(
+            cheios.contains(&tint(paleta.graph_rows[linha], 0.95)),
+            "o plano {linha} tem borda na sua cor"
+        );
+    }
+    assert!(
+        cheios.contains(&tint(paleta.graph_meet, 0.8)),
+        "linhas de encontro entre os planos"
+    );
     assert_eq!(textos(&formas), ["x", "z", "y"]);
     assert!(formas.iter().any(|forma| {
         matches!(forma, egui::Shape::Circle(circulo) if circulo.fill == color(paleta.graph_point))
@@ -1602,6 +1590,122 @@ fn tres_por_tres_mostra_os_planos_e_as_retas_de_encontro() {
             "{numero} na cor do seu plano"
         );
     }
+}
+
+fn ponto_na_tela(harness: &Harness<'_, App>) -> egui::Pos2 {
+    let cor = color(harness.state().palette().graph_point);
+    formas_do_grafico(harness)
+        .iter()
+        .find_map(|forma| match forma {
+            egui::Shape::Circle(circulo) if circulo.fill == cor => Some(circulo.center),
+            _ => None,
+        })
+        .expect("o ponto da solução aparece")
+}
+
+fn ponto_girado(harness: &Harness<'_, App>, arrastos: &[egui::Vec2]) -> egui::Pos2 {
+    let area = grafico(harness).rect();
+    let mut motion = graph::Motion::new();
+    motion.update(harness.state().graph_sketch(), 0.0, false);
+    for arrasto in arrastos {
+        motion.turn(f64::from(arrasto.x), f64::from(arrasto.y), 0.0);
+    }
+    motion
+        .scene(
+            1e9,
+            f64::from(area.width()),
+            f64::from(area.height()),
+            1.0,
+            false,
+        )
+        .iter()
+        .find_map(|item| match (&item.shape, item.ink) {
+            (graph::Shape::Disc { center, .. }, graph::Ink::Point) => {
+                Some(area.min + egui::vec2(center.x as f32, center.y as f32))
+            }
+            _ => None,
+        })
+        .expect("a cena tem o ponto da solução")
+}
+
+fn mouse(harness: &mut Harness<'_, App>, acao: impl FnOnce(&Harness<'_, App>)) {
+    acao(harness);
+    harness.run();
+}
+
+#[test]
+fn arrastar_gira_os_planos_e_dois_cliques_voltam() {
+    let mut harness = janela();
+    clicar(&mut harness, model::EXAMPLE_LABEL);
+    let centro = grafico(&harness).rect().center();
+    let plano = ponto_na_tela(&harness);
+    mouse(&mut harness, |harness| harness.drag_at(centro));
+    mouse(&mut harness, |harness| {
+        harness.hover_at(centro + egui::vec2(40.0, -24.0))
+    });
+    mouse(&mut harness, |harness| {
+        harness.drop_at(centro + egui::vec2(40.0, -24.0))
+    });
+    assert_eq!(ponto_na_tela(&harness), plano, "o 2×2 não gira");
+    clicar(&mut harness, "Sistema 3 × 3");
+    clicar(&mut harness, model::EXAMPLE_LABEL);
+    let parado = ponto_na_tela(&harness);
+    let perto = |um: egui::Pos2, outro: egui::Pos2| (um - outro).length() < 0.01;
+    assert!(perto(parado, ponto_girado(&harness, &[])));
+    let centro = grafico(&harness).rect().center();
+    mouse(&mut harness, |harness| harness.hover_at(centro));
+    assert_eq!(
+        harness.output().platform_output.cursor_icon,
+        egui::CursorIcon::Grab
+    );
+    mouse(&mut harness, |harness| harness.drag_at(centro));
+    assert_eq!(
+        ponto_na_tela(&harness),
+        parado,
+        "segurar sem mexer não muda nada"
+    );
+    let primeiro = egui::vec2(40.0, -24.0);
+    mouse(&mut harness, |harness| harness.hover_at(centro + primeiro));
+    assert!(
+        perto(ponto_na_tela(&harness), ponto_girado(&harness, &[primeiro])),
+        "o desenho acompanha o arrasto"
+    );
+    assert_eq!(
+        harness.output().platform_output.cursor_icon,
+        egui::CursorIcon::Grabbing
+    );
+    let segundo = egui::vec2(-300.0, 90.0);
+    let fim = centro + primeiro + segundo;
+    mouse(&mut harness, |harness| harness.hover_at(fim));
+    let girado = ponto_girado(&harness, &[primeiro, segundo]);
+    assert!(
+        perto(ponto_na_tela(&harness), girado),
+        "o arrasto continua fora do gráfico"
+    );
+    mouse(&mut harness, |harness| harness.drop_at(fim));
+    mouse(&mut harness, |harness| harness.hover_at(centro));
+    assert!(
+        perto(ponto_na_tela(&harness), girado),
+        "ao soltar, o ângulo fica"
+    );
+    let clique = |harness: &mut Harness<'_, App>| {
+        mouse(harness, |harness| {
+            harness.drag_at(centro);
+            harness.drop_at(centro);
+        });
+    };
+    harness.input_mut().time = Some(200.0);
+    clique(&mut harness);
+    assert!(
+        perto(ponto_na_tela(&harness), girado),
+        "um clique só não muda o ângulo"
+    );
+    clique(&mut harness);
+    assert_eq!(
+        ponto_na_tela(&harness),
+        parado,
+        "dois cliques voltam ao começo"
+    );
 }
 
 #[test]
@@ -1665,11 +1769,11 @@ fn conferir_planos(harness: &Harness<'_, App>) {
     let cheios = preenchimentos(&formas_do_grafico(harness));
     for linha in 0..3 {
         assert!(
-            cheios.contains(&tint(paleta.graph_rows[linha], 0.26)),
+            cheios.contains(&tint(paleta.graph_rows[linha], graph::PLANE_FILL)),
             "plano {linha} translúcido"
         );
     }
-    let legenda = "Os três planos se cruzam em (1, 2, 3): esse ponto é a solução do sistema.";
+    let legenda = "Os três planos se cruzam em (1, 2, 3): esse ponto é a solução do sistema. Arraste o gráfico para girar.";
     assert_eq!(descricao_do_grafico(harness).as_deref(), Some(legenda));
     conferir_dica(harness, legenda, color(paleta.muted));
 }
@@ -1677,7 +1781,10 @@ fn conferir_planos(harness: &Harness<'_, App>) {
 #[test]
 fn janela_minima_mostra_o_painel_tambem_no_3x3() {
     let mut harness = janela_de_tamanho(640.0, 480.0);
-    assert_eq!(harness.state().content_size(), (1040, 760));
+    assert_eq!(
+        harness.state().content_size(),
+        (layout::MIN_WIDTH, layout::MIN_HEIGHT)
+    );
     assert!(
         harness.query_by_label(graph::GRAPH_NAME).is_some(),
         "o 2×2 tem painel"
@@ -1687,7 +1794,7 @@ fn janela_minima_mostra_o_painel_tambem_no_3x3() {
         harness.query_by_label(graph::GRAPH_NAME).is_some(),
         "o 3×3 também tem painel na janela mínima"
     );
-    assert_eq!(grafico(&harness).rect().size(), egui::vec2(168.0, 80.0));
+    assert_eq!(grafico(&harness).rect().size(), egui::vec2(210.0, 100.0));
     assert!(texto_visivel(&harness, graph::INTRO_THREE));
     apertar(&mut harness, Target::Example);
     grafico(&harness).scroll_to_me();
@@ -1708,7 +1815,7 @@ fn tres_por_tres_na_janela_do_usuario_mostra_o_painel_com_os_planos() {
     clicar(&mut harness, model::EXAMPLE_LABEL);
     assert_eq!(valores(&harness), ["1", "2", "3"]);
     let layout = layout_da_janela(&harness);
-    assert_eq!(grafico(&harness).rect().size(), egui::vec2(168.0, 80.0));
+    assert_eq!(grafico(&harness).rect().size(), egui::vec2(336.0, 160.0));
     let painel = na_tela(&harness, layout.graph);
     assert_eq!(
         paineis_pintados(&harness, painel).len(),

@@ -41,9 +41,9 @@ use windows::Win32::UI::HiDpi::{
     GetDpiForWindow, GetSystemMetricsForDpi, MDT_EFFECTIVE_DPI, SetProcessDpiAwarenessContext,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    EnableWindow, GetFocus, GetKeyState, IsWindowEnabled, SetFocus, TME_LEAVE, TRACKMOUSEEVENT,
-    TrackMouseEvent, VK_BACK, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_MENU, VK_RETURN,
-    VK_RIGHT, VK_SHIFT, VK_UP,
+    EnableWindow, GetFocus, GetKeyState, IsWindowEnabled, ReleaseCapture, SetCapture, SetFocus,
+    TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_BACK, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_LEFT,
+    VK_MENU, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_UP,
 };
 use windows::Win32::UI::Shell::{
     DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass, ShellExecuteW,
@@ -745,6 +745,7 @@ struct App {
     motion_setting: Cell<Option<bool>>,
     graph_timer: Cell<bool>,
     graph_frames: Cell<usize>,
+    graph_grip: Cell<Option<(i32, i32)>>,
 }
 
 fn loword(value: usize) -> u16 {
@@ -1601,6 +1602,7 @@ impl App {
             motion_setting: Cell::new(launch.animations),
             graph_timer: Cell::new(false),
             graph_frames: Cell::new(0),
+            graph_grip: Cell::new(None),
         }
     }
 
@@ -2633,6 +2635,36 @@ impl App {
                             return LRESULT(1);
                         }
                     }
+                }
+                (Some(Control::Graph), WM_NCHITTEST) if self.graph_turns() => {
+                    return LRESULT(HTCLIENT as isize);
+                }
+                (Some(Control::Graph), WM_SETCURSOR) if self.graph_turns() => {
+                    if let Ok(cursor) = LoadCursorW(None, IDC_SIZEALL) {
+                        SetCursor(Some(cursor));
+                        return LRESULT(1);
+                    }
+                }
+                (Some(Control::Graph), WM_LBUTTONDOWN) => {
+                    self.graph_grip.set(Some(point_from(lparam)));
+                    SetCapture(hwnd);
+                    return LRESULT(0);
+                }
+                (Some(Control::Graph), WM_MOUSEMOVE) => {
+                    self.turn_graph(point_from(lparam));
+                    return LRESULT(0);
+                }
+                (Some(Control::Graph), WM_LBUTTONUP) => {
+                    let _ = ReleaseCapture();
+                    return LRESULT(0);
+                }
+                (Some(Control::Graph), WM_CAPTURECHANGED) => {
+                    self.graph_grip.set(None);
+                    return LRESULT(0);
+                }
+                (Some(Control::Graph), WM_LBUTTONDBLCLK) => {
+                    self.straighten_graph();
+                    return LRESULT(0);
                 }
                 (
                     Some(
@@ -4120,6 +4152,39 @@ impl App {
         }
     }
 
+    fn graph_turns(&self) -> bool {
+        self.motion
+            .try_borrow()
+            .is_ok_and(|motion| motion.sketch().turns())
+    }
+
+    fn turn_graph(&self, to: (i32, i32)) {
+        let Some(from) = self.graph_grip.get() else {
+            return;
+        };
+        self.graph_grip.set(Some(to));
+        let unit = f64::from(self.scale());
+        if let Ok(mut motion) = self.motion.try_borrow_mut() {
+            motion.turn(
+                f64::from(to.0 - from.0) / unit,
+                f64::from(to.1 - from.1) / unit,
+                self.now(),
+            );
+        }
+        self.on_graph_frame();
+    }
+
+    fn straighten_graph(&self) {
+        let animate = self.animations.get() && self.graph_shown();
+        let moved = self
+            .motion
+            .try_borrow_mut()
+            .is_ok_and(|mut motion| motion.straighten(self.now(), animate));
+        if moved {
+            self.on_graph_frame();
+        }
+    }
+
     fn on_graph_frame(&self) {
         invalidate(self.handles.get().graph);
         self.pace_graph();
@@ -4837,13 +4902,7 @@ fn draw_thinking(painter: &Painter, state: &CanvasState) {
         Align::Left,
         VAlign::Top,
     );
-    painter.card(
-        layout.sheet,
-        palette.surface,
-        palette.border,
-        palette.card_highlight,
-        state.scale,
-    );
+    painter.card(layout.sheet, palette.surface, palette.border, state.scale);
     painter.text(
         model::METHOD_LABEL,
         Font::Small,
@@ -4893,13 +4952,7 @@ fn draw_canvas(painter: &Painter, state: &CanvasState) {
         Align::Left,
         VAlign::Top,
     );
-    painter.card(
-        layout.entry,
-        palette.surface,
-        palette.border,
-        palette.card_highlight,
-        scale,
-    );
+    painter.card(layout.entry, palette.surface, palette.border, scale);
     painter.icon_view(Icon::Grid, layout.entry_icon, palette.icon);
     painter.text(
         model::ENTRY_TITLE,
@@ -4988,8 +5041,8 @@ fn draw_canvas(painter: &Painter, state: &CanvasState) {
                 Font::Medium,
                 palette.muted,
                 layout.operators[row][column],
-                Align::Left,
-                VAlign::Top,
+                Align::Center,
+                VAlign::Center,
             );
         }
     }
@@ -5004,7 +5057,6 @@ fn draw_canvas(painter: &Painter, state: &CanvasState) {
         layout.solution,
         palette.solution_fill,
         palette.solution_stroke,
-        palette.card_highlight,
         scale,
     );
     painter.text(
@@ -5023,13 +5075,7 @@ fn draw_canvas(painter: &Painter, state: &CanvasState) {
         Card::Result { stale } => {
             let tile = tile_colors(palette, stale);
             for index in 0..state.values.min(3) {
-                painter.card(
-                    layout.tiles[index],
-                    tile.fill,
-                    tile.stroke,
-                    palette.card_highlight,
-                    scale,
-                );
+                painter.card(layout.tiles[index], tile.fill, tile.stroke, scale);
                 painter.text(
                     sistemas_lineares_core::VARIABLE_NAMES[index],
                     Font::Heading,

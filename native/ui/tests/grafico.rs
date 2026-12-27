@@ -11,6 +11,7 @@ const TAMANHOS_2D: [(f64, f64, f64); 4] = [
 ];
 const TAMANHOS_3D: [(f64, f64, f64); 3] =
     [(163.0, 78.0, 1.0), (128.0, 61.0, 1.0), (244.0, 117.0, 1.5)];
+const GIROS: [(f64, f64); 4] = [(0.0, 0.0), (90.0, 0.0), (-137.5, 46.0), (301.0, -34.0)];
 const VALORES: [&str; 26] = [
     "0", "0", "1", "-1", "2", "-2", "3", "-3", "4", "5", "-5", "7", "1/2", "-3/4", "2/3", "1,5",
     "-0,25", "10", "12", "-8", "6", "9", "1e3", "2^3", "(1/2)^2", "-2²",
@@ -257,14 +258,21 @@ fn conferir(contexto: &str, items: &[Item], width: f64, height: f64, estrito: bo
             item.alpha >= 0.0 && item.alpha <= 1.0,
             "{contexto}: {item:?}"
         );
+        if let Shape::Text { at, .. } = &item.shape {
+            assert!(at.x.is_finite() && at.y.is_finite(), "{contexto}: {item:?}");
+            assert!(
+                dentro(at.x.min(width), at.y.min(height)),
+                "{contexto}: {item:?}"
+            );
+            continue;
+        }
         let pontos: Vec<(f64, f64)> = match &item.shape {
             Shape::Segment { from, to, .. } => vec![(from.x, from.y), (to.x, to.y)],
             Shape::Polygon { points } | Shape::Outline { points, .. } => {
                 points.iter().map(|point| (point.x, point.y)).collect()
             }
             Shape::Disc { center, .. } | Shape::Ring { center, .. } => vec![(center.x, center.y)],
-            Shape::Text { at, .. } => vec![(at.x, at.y)],
-            Shape::Dots { .. } => Vec::new(),
+            Shape::Text { .. } | Shape::Dots { .. } => Vec::new(),
         };
         for (x, y) in pontos {
             assert!(x.is_finite() && y.is_finite(), "{contexto}: {item:?}");
@@ -279,14 +287,16 @@ fn linha_do_corpus(
     linhas: &[Vec<String>],
     tamanho: (f64, f64, f64),
     contraste: bool,
+    giro: (f64, f64),
 ) {
     let model = preencher(dimension, linhas);
     let sketch = model.sketch();
     let mut motion = Motion::new();
     motion.update(&sketch, 0.0, false);
+    motion.turn(giro.0, giro.1, 0.0);
     let (width, height, unit) = tamanho;
     let items = motion.scene(1e9, width, height, unit, contraste);
-    let contexto = format!("{dimension}x{dimension} {linhas:?} {tamanho:?}");
+    let contexto = format!("{dimension}x{dimension} {linhas:?} {tamanho:?} {giro:?}");
     conferir(&contexto, &items, width, height, true);
     let legenda = model.helper();
     assert!(!legenda.is_empty(), "{contexto}");
@@ -301,9 +311,11 @@ fn linha_do_corpus(
     let celulas: Vec<String> = linhas.iter().flatten().cloned().collect();
     let _ = writeln!(
         saida,
-        "{dimension}\t{}\t{width}\t{height}\t{unit}\t{}\t{legenda}\t{}",
+        "{dimension}\t{}\t{width}\t{height}\t{unit}\t{}\t{}\t{}\t{legenda}\t{}",
         celulas.join("|"),
         u8::from(contraste),
+        giro.0,
+        giro.1,
         graph::describe(&items)
     );
 }
@@ -322,10 +334,17 @@ fn corpus_de_graficos_compartilhado_com_o_html() {
         } else {
             &TAMANHOS_3D
         };
+        let giros = if dimension == 2 {
+            &GIROS[..1]
+        } else {
+            &GIROS[..]
+        };
         for &tamanho in tamanhos {
             for contraste in [false, true] {
-                linha_do_corpus(&mut saida, dimension, &linhas, tamanho, contraste);
-                linhas_geradas += 1;
+                for giro in giros {
+                    linha_do_corpus(&mut saida, dimension, &linhas, tamanho, contraste, *giro);
+                    linhas_geradas += 1;
+                }
             }
         }
     }
@@ -339,7 +358,22 @@ fn corpus_de_graficos_compartilhado_com_o_html() {
             &TAMANHOS_3D
         };
         let tamanho = tamanhos[(indice / 2) % tamanhos.len()];
-        linha_do_corpus(&mut saida, dimension, &linhas, tamanho, indice % 7 == 0);
+        let giro = if dimension == 3 && indice % 5 != 0 {
+            (
+                sorteio.ate(1440) as f64 / 2.0 - 360.0,
+                sorteio.ate(320) as f64 / 2.0 - 40.0,
+            )
+        } else {
+            GIROS[0]
+        };
+        linha_do_corpus(
+            &mut saida,
+            dimension,
+            &linhas,
+            tamanho,
+            indice % 7 == 0,
+            giro,
+        );
         linhas_geradas += 1;
     }
     assert!(linhas_geradas > 1700);

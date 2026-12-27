@@ -1,7 +1,7 @@
 (function(root){
  'use strict';
  const LIMIT=1e100,MARGIN=1.3,MIN_HALF=2.5,BOX_HEIGHT=0.6,APPEAR=0.6,MORPH=0.35,VANISH=0.25,VIEW=0.45,POP=0.45,PULSE=1.2,PULSE_DELAY=0.15,PULSE_GAP=0.4,PULSES=3,MARCH=2.4,MARCH_SPEED=18,LIGHT_UP=0.5,LABEL_LIMIT=7,TEXT_HEIGHT=14,CHAR_WIDTH=7;
- const SX_X=Math.SQRT1_2,SX_Z=-Math.SQRT1_2,SY_X=0.29883623873011983,SY_Y=-0.9063077870366499,SY_Z=0.29883623873011983,DEPTH_X=0.6408563820557885,DEPTH_Y=0.42261826174069944,DEPTH_Z=0.6408563820557885;
+ const TILT_LOW=8,TILT_HIGH=82,TURN_SPEED=0.5,RETURN=0.5,SWAY=26,SWAY_TIME=2.2,LETTER_GAP=10,PLANE_FILL=0.7,LINE=2.5,REST_POSE=Object.freeze({turn:45,tilt:25});
  const INTRO_TWO='Cada equação é uma reta no plano. Preencha uma equação e ela aparece aqui, na cor do seu número.';
  const INTRO_THREE='Cada equação é um plano no espaço. Preencha uma equação e ele aparece aqui, na cor do seu número.';
  const WAITING='Pressione Enter em um dos campos para resolver e marcar a solução no gráfico.';
@@ -14,6 +14,7 @@
  const PARALLEL_LINES='As retas são paralelas e nunca se cruzam: o sistema não tem solução.';
  const PARALLEL_PLANES='Os planos são paralelos e nunca se encontram: o sistema não tem solução.';
  const NO_COMMON_POINT='Não existe um ponto comum aos três planos: o sistema não tem solução.';
+ const TURN_HINT='Arraste o gráfico para girar.';
  const GRAPH_NAME='Gráfico do sistema';
  const NEVER=-Infinity;
  const PALETTE=Object.freeze({fill:'rgb(17,16,16)',stroke:'rgb(53,49,55)',t:'rgb(50,46,55)',g:'rgb(36,33,39)',a:'rgb(99,92,107)',l:'rgb(170,165,177)',p:'rgb(26,24,29)',e:'rgb(64,59,69)',r0:'rgb(206,169,243)',r1:'rgb(125,211,192)',r2:'rgb(247,178,140)',m:'rgb(243,240,247)',u:'rgb(170,165,177)',s:'rgb(243,240,247)',h:'rgb(206,169,243)',o:'rgb(243,240,247)',b:'rgb(17,16,16)'});
@@ -78,6 +79,7 @@
  }
  const sketchPlane=(sketch,row)=>{const entry=sketch.rows[row];return entry&&entry.kind==='drawn'?entry.plane:null;};
  const sketchHuge=sketch=>sketch.rows.some(row=>row.kind==='huge');
+ const sketchTurns=sketch=>sketch.dimension===3&&!sketchHuge(sketch)&&sketch.rows.some(row=>row.kind==='drawn');
  const sketchPoint=sketch=>sketch.verdict.kind==='point'?sketch.verdict.at:null;
  const sketchCoordinates=sketch=>sketch.verdict.kind==='point'?sketch.verdict.coordinates:[];
 
@@ -87,6 +89,10 @@
   return `as equações ${rows.slice(0,-1).join(', ')} e ${rows[rows.length-1]}`;
  }
  function caption(sketch){
+  const text=verdictCaption(sketch);
+  return sketchTurns(sketch)?`${text} ${TURN_HINT}`:text;
+ }
+ function verdictCaption(sketch){
   const three=sketch.dimension===3,rows=sketch.rows;
   const picked=wanted=>rows.map((row,index)=>wanted(row)?index+1:0).filter(Boolean);
   if(sketchHuge(sketch))return HUGE;
@@ -166,6 +172,23 @@
  function easeOutBack(value){
   const amount=clamp01(value),c1=1.70158,c3=c1+1,rest=amount-1;
   return 1+c3*rest*rest*rest+c1*rest*rest;
+ }
+
+ const swell=value=>{const amount=clamp01(value),rest=1-amount;return 16*amount*amount*rest*rest;};
+ const remainder=(value,size)=>{const rest=value%size;return rest<0?rest+size:rest;};
+ function wave(degrees){
+  const quarter=Math.floor(degrees/90+0.5),angle=(degrees-quarter*90)*(Math.PI/180),square=angle*angle;
+  const series=(first,start)=>{
+   let term=first,sum=first;
+   for(let step=0;step<8;step++){
+    const next=start+2*step;
+    term*=-square/(next*(next+1));
+    sum+=term;
+   }
+   return sum;
+  };
+  const sine=series(angle,2),cosine=series(1,1),turns=remainder(quarter,4);
+  return turns===0?[sine,cosine]:turns===1?[cosine,-sine]:turns===2?[-sine,-cosine]:[-cosine,sine];
  }
 
  function lerpPlane(from,to,amount){
@@ -275,6 +298,50 @@
   const keyed=points.map(point=>{const offset=sub(point,center);return [pseudoAngle(dot(offset,along),dot(offset,across)),point];});
   keyed.sort((first,second)=>totalCmp(first[0],second[0]));
   return keyed.map(entry=>entry[1]);
+ }
+
+ const lerpPose=(from,to,amount)=>({turn:from.turn+(to.turn-from.turn)*amount,tilt:from.tilt+(to.tilt-from.tilt)*amount});
+
+ function makePiece(row,shown,low,high){
+  const whole=section(shown.plane,low,high);
+  if(!whole.length)return null;
+  const middle=scale(whole.reduce((sum,point)=>add(sum,point),[0,0,0]),1/whole.length);
+  return {row,shown,points:whole.map(point=>lerp3(middle,point,shown.progress)),seams:whole.map(()=>null)};
+ }
+ function splitPiece(piece,root,eye,slack){
+  const plane=root.shown.plane,facing=dot(plane.normal,eye)<0?-1:1;
+  const sides=piece.points.map(point=>{const side=facing*(dot(plane.normal,point)-plane.offset);return Math.abs(side)<=slack?0:side;});
+  if(sides.every(side=>side>=0))return [null,piece];
+  if(sides.every(side=>side<=0))return [piece,null];
+  const half=(sign,seam)=>{
+   const points=[],seams=[];
+   piece.points.forEach((point,index)=>{
+    const next=(index+1)%piece.points.length,here=sign*sides[index],there=sign*sides[next];
+    if(here>=0){
+     points.push(point);
+     seams.push(here===0&&there<0?seam:piece.seams[index]);
+    }
+    if((here>0&&there<0)||(here<0&&there>0)){
+     points.push(lerp3(point,piece.points[next],here/(here-there)));
+     seams.push(here>0?seam:piece.seams[index]);
+    }
+   });
+   return {...piece,points,seams};
+  };
+  const meet=min(piece.shown.alpha,root.shown.alpha)*min(piece.shown.progress,root.shown.progress);
+  return [half(-1,0),half(1,meet)];
+ }
+ function stack(pieces,eye,slack,sorted){
+  if(!pieces.length)return;
+  const [root,...others]=pieces,behind=[],ahead=[];
+  for(const piece of others){
+   const [back,front]=splitPiece(piece,root,eye,slack);
+   if(back)behind.push(back);
+   if(front)ahead.push(front);
+  }
+  stack(behind,eye,slack,sorted);
+  sorted.push(root);
+  stack(ahead,eye,slack,sorted);
  }
 
  class Track{
@@ -550,6 +617,10 @@
    this.viewFrom=null;
    this.viewStart=NEVER;
    this.setStart=NEVER;
+   this.posed=REST_POSE;
+   this.poseFrom=null;
+   this.poseStart=NEVER;
+   this.sway=NEVER;
   }
   sketch(){return this.state;}
   update(sketch,now,animate){
@@ -558,10 +629,12 @@
    if(!moving&&next.dimension!==this.state.dimension){
     this.tracks=[new Track(),new Track(),new Track()];
     this.marker=new Marker();
+    this.sway=NEVER;
    }
    const huge=sketchHuge(next);
    this.tracks.forEach((track,row)=>track.retarget(huge?null:sketchPlane(next,row),now,moving));
    this.marker.retarget(huge?null:sketchPoint(next),now,moving);
+   if(moving&&next.dimension===3&&this.marker.popped===now)this.sway=now;
    const target=huge?bounds(blank(next.dimension)):bounds(next);
    if(this.view===null||!sameBounds(this.view,target)){
     if(moving&&this.view!==null){
@@ -583,6 +656,31 @@
    this.viewFrom=null;
    this.viewStart=NEVER;
    this.setStart=NEVER;
+   this.poseFrom=null;
+   this.poseStart=NEVER;
+   this.sway=NEVER;
+  }
+  pose(now){
+   const pose=this.poseFrom&&now<this.poseStart+RETURN?lerpPose(this.poseFrom,this.posed,easeInOut((now-this.poseStart)/RETURN)):{...this.posed};
+   if(now<this.sway+SWAY_TIME)pose.turn-=SWAY*swell((now-this.sway)/SWAY_TIME);
+   return pose;
+  }
+  turn(across,down,now){
+   const pose=this.pose(now);
+   this.posed={turn:remainder(pose.turn-TURN_SPEED*across,360),tilt:clamp(pose.tilt+TURN_SPEED*down,TILT_LOW,TILT_HIGH)};
+   this.poseFrom=null;
+   this.poseStart=NEVER;
+   this.sway=NEVER;
+  }
+  straighten(now,animate){
+   const from=this.pose(now);
+   if(from.turn===REST_POSE.turn&&from.tilt===REST_POSE.tilt)return false;
+   if(from.turn>REST_POSE.turn+180)from.turn-=360;
+   this.posed=REST_POSE;
+   this.poseFrom=animate?from:null;
+   this.poseStart=animate?now:NEVER;
+   this.sway=NEVER;
+   return true;
   }
   shownView(now){
    const target=this.view??bounds(this.state);
@@ -596,7 +694,7 @@
    return 0;
   }
   busy(now,contrast){
-   return (this.viewFrom!==null&&now<this.viewStart+VIEW)||this.tracks.some(track=>track.busy(now))||this.marker.busy(now,contrast)||now<this.setStart+this.settling(contrast);
+   return (this.viewFrom!==null&&now<this.viewStart+VIEW)||(this.poseFrom!==null&&now<this.poseStart+RETURN)||now<this.sway+SWAY_TIME||this.tracks.some(track=>track.busy(now))||this.marker.busy(now,contrast)||now<this.setStart+this.settling(contrast);
   }
   scene(now,width,height,unit,contrast){
    if(width!==width||height!==height||width<=0||height<=0)return [];
@@ -658,8 +756,7 @@
     const start=screen.point(line[0]),end=screen.point(line[1]),middle=lerpPt(start,end,0.5);
     return [lerpPt(middle,start,entry.progress),lerpPt(middle,end,entry.progress),entry.alpha];
    });
-   if(!contrast)segments.forEach((entry,row)=>{if(entry)items.push(item(segment(entry[0],entry[1],7*unit),rowInk(row),0.14*entry[2]));});
-   segments.forEach((entry,row)=>{if(entry)items.push(item(segment(entry[0],entry[1],2*unit),rowInk(row),opaque(entry[2])));});
+   segments.forEach((entry,row)=>{if(entry)items.push(item(segment(entry[0],entry[1],LINE*unit),rowInk(row),opaque(entry[2])));});
    if(this.state.verdict.kind==='line'){
     const line=solutionLine(2,shown.map(entry=>entry?entry.plane:null));
     if(line){
@@ -735,67 +832,54 @@
   sceneThree(now,stage,view,shown,phase,items){
    const {width,height,unit,contrast}=stage;
    const opaque=alpha=>contrast?1:alpha,low=lowCorner(view),high=highCorner(view);
-   const project=point=>[SX_X*point[0]+SX_Z*point[2],SY_X*point[0]+SY_Y*point[1]+SY_Z*point[2]];
-   const corner=index=>[index&1?high[0]:low[0],index&2?high[1]:low[1],index&4?high[2]:low[2]];
-   let minU=Infinity,maxU=-Infinity,minV=Infinity,maxV=-Infinity;
-   for(let index=0;index<8;index++){
-    const [u,v]=project(corner(index));
-    minU=min(minU,u);
-    maxU=max(maxU,u);
-    minV=min(minV,v);
-    maxV=max(maxV,v);
+   const pose=this.pose(now),[turnSine,turnCosine]=wave(pose.turn),[tiltSine,tiltCosine]=wave(pose.tilt);
+   const project=point=>[turnCosine*point[0]-turnSine*point[2],tiltSine*(turnSine*point[0]+turnCosine*point[2])-tiltCosine*point[1]];
+   const back=low.slice(),front=high.slice();
+   for(const [axis,facing] of [[0,turnSine],[2,turnCosine]])if(facing<0){
+    back[axis]=high[axis];
+    front[axis]=low[axis];
    }
-   const padSide=12*unit,padTop=15*unit,padBottom=4*unit;
+   const corner=index=>[index&1?front[0]:back[0],index&2?front[1]:back[1],index&4?front[2]:back[2]];
+   const padSide=12*unit,padTop=15*unit,padBottom=6*unit;
    const roomW=max(width-2*padSide,1),roomH=max(height-padTop-padBottom,1);
-   const zoom=min(roomW/(maxU-minU),roomH/(maxV-minV));
-   const originX=padSide+(roomW-zoom*(maxU-minU))/2-zoom*minU,originY=padTop+(roomH-zoom*(maxV-minV))/2-zoom*minV;
+   const reach=Math.sqrt(view.half[0]*view.half[0]+view.half[2]*view.half[2]),rise=tiltSine*reach+tiltCosine*view.half[1];
+   const zoom=min(roomW/(2*reach),roomH/(2*rise)),middle=project(view.center);
+   const originX=padSide+roomW/2-zoom*middle[0],originY=padTop+roomH/2-zoom*middle[1];
    const screen=point=>{const [u,v]=project(point);return pt(originX+zoom*u,originY+zoom*v);};
-   const depth=point=>DEPTH_X*point[0]+DEPTH_Y*point[1]+DEPTH_Z*point[2];
    const panes=[[corner(0),corner(1),corner(5),corner(4)],[corner(0),corner(2),corner(6),corner(4)],[corner(0),corner(1),corner(3),corner(2)]];
    if(!contrast)for(const pane of panes)items.push(item(polygon(pane.map(screen)),'p',1));
    const step=nice(view.half[0]/2);
    const grid=(axis,span)=>{
     for(let index=integer(low[axis]/step);index*step<=high[axis];index++){
-     const start=low.slice();
+     const start=back.slice();
      start[axis]=index*step;
      const end=start.slice();
-     end[span]=high[span];
+     end[span]=front[span];
      items.push(item(segment(screen(start),screen(end),unit),index===0?'a':'g',1));
     }
    };
    for(const [axis,span] of [[0,2],[2,0],[1,2],[2,1],[1,0],[0,1]])grid(axis,span);
    for(const pane of panes)items.push(item(outline(pane.map(screen),unit),'e',1));
-   const xEnd=screen(corner(1)),zEnd=screen(corner(4)),yEnd=screen(corner(2));
-   for(const [at,text,horizontal,vertical] of [[pt(xEnd.x+4*unit,xEnd.y),'x','s','m'],[pt(zEnd.x-4*unit,zEnd.y),'z','e','m'],[pt(yEnd.x,yEnd.y-2*unit),'y','m','e']])items.push(item(label(at,text,horizontal,vertical),'l',1));
-   const sections=[];
-   shown.forEach((entry,row)=>{
-    if(!entry)return;
-    const cut=section(entry.plane,low,high);
-    if(!cut.length)return;
-    const count=cut.length,middle=scale(cut.reduce((sum,point)=>add(sum,point),[0,0,0]),1/count),flat=cut.map(screen);
-    const total=flat.reduce((sum,point)=>pt(sum.x+point.x,sum.y+point.y),pt(0,0)),center=pt(total.x/count,total.y/count);
-    sections.push([depth(middle),row,flat.map(point=>lerpPt(center,point,entry.progress)),entry.alpha]);
-   });
-   sections.sort((first,second)=>totalCmp(first[0],second[0])||first[1]-second[1]);
-   for(const [,row,points,alpha] of sections){
-    if(!contrast)items.push(item(polygon(points.slice()),rowInk(row),0.26*alpha));
-    items.push(item(outline(points.slice(),1.25*unit),rowInk(row),opaque(0.95*alpha)));
+   const beyond=(point,across,down)=>{
+    const at=screen(point),gap=LETTER_GAP*unit/Math.sqrt(across*across+down*down);
+    return pt(at.x+across*gap,at.y+down*gap);
+   };
+   const top=screen(corner(2));
+   for(const [at,text,vertical] of [[beyond([high[0],low[1],0],turnCosine,tiltSine*turnSine),'x','m'],[beyond([0,low[1],high[2]],-turnSine,tiltSine*turnCosine),'z','m'],[pt(top.x,top.y-2*unit),'y','e']])items.push(item(label(at,text,'m',vertical),'l',1));
+   const pieces=shown.map((entry,row)=>entry?makePiece(row,entry,low,high):null).filter(Boolean),sorted=[];
+   const flat=piece=>piece.points.map(screen);
+   const solved=this.state.verdict.kind==='plane'?pieces.find(piece=>sketchPlane(this.state,piece.row)):null;
+   stack(pieces,[tiltCosine*turnSine,tiltSine,tiltCosine*turnCosine],1e-9*view.half[0],sorted);
+   for(const piece of sorted){
+    const points=flat(piece),alpha=piece.shown.alpha;
+    if(!contrast)items.push(item(polygon(points),rowInk(piece.row),PLANE_FILL*alpha));
+    piece.seams.forEach((seam,index)=>{
+     if(seam!==null&&!(seam>0))return;
+     const edge=segment(points[index],points[(index+1)%points.length],1.25*unit);
+     items.push(seam===null?item(edge,rowInk(piece.row),opaque(0.95*alpha)):item(edge,'m',opaque(0.8*seam)));
+    });
    }
-   if(this.state.verdict.kind==='plane'){
-    let chosen=null;
-    for(const entry of sections)if(sketchPlane(this.state,entry[1])&&(chosen===null||entry[1]<chosen[1]))chosen=entry;
-    if(chosen)items.push(item(outline(chosen[2].slice(),2*unit),'s',opaque(chosen[3])));
-   }
-   for(let first=0;first<shown.length;first++)for(let second=first+1;second<shown.length;second++){
-    const one=shown[first],two=shown[second];
-    if(!one||!two)continue;
-    const line=lineOf(one.plane,two.plane);
-    if(!line)continue;
-    const clipped=clip(line[0],line[1],low,high,3);
-    if(!clipped)continue;
-    const strength=min(one.alpha,two.alpha)*min(one.progress,two.progress);
-    items.push(item(segment(screen(clipped[0]),screen(clipped[1]),unit),'m',opaque(0.5*strength)));
-   }
+   if(solved)items.push(item(outline(flat(solved),2*unit),'s',opaque(solved.shown.alpha)));
    if(this.state.verdict.kind==='line'){
     const line=solutionLine(3,shown.map(entry=>entry?entry.plane:null));
     if(line){
@@ -815,9 +899,9 @@
   }
  }
 
- const api={LIMIT,MARGIN,MIN_HALF,BOX_HEIGHT,APPEAR,MORPH,VANISH,VIEW,POP,PULSE,PULSE_DELAY,PULSE_GAP,PULSES,MARCH,MARCH_SPEED,LIGHT_UP,LABEL_LIMIT,TEXT_HEIGHT,CHAR_WIDTH,
+ const api={LIMIT,MARGIN,MIN_HALF,BOX_HEIGHT,TILT_LOW,TILT_HIGH,TURN_SPEED,RETURN,SWAY,SWAY_TIME,REST_POSE,PLANE_FILL,LINE,TURN_HINT,APPEAR,MORPH,VANISH,VIEW,POP,PULSE,PULSE_DELAY,PULSE_GAP,PULSES,MARCH,MARCH_SPEED,LIGHT_UP,LABEL_LIMIT,TEXT_HEIGHT,CHAR_WIDTH,
   INTRO_TWO,INTRO_THREE,WAITING,HUGE,COINCIDENT_LINES,SHARED_LINE,COINCIDENT_PLANES,EVERYTHING_TWO,EVERYTHING_THREE,PARALLEL_LINES,PARALLEL_PLANES,NO_COMMON_POINT,GRAPH_NAME,
-  PALETTE,CONTRAST_PALETTE,inkColor,plane,foot,blank,sameSketch,sketchPlane,sketchHuge,sketchPoint,sketchCoordinates,caption,describe,nice,bounds,clip,section,lineOf,solutionLine,lerpPlane,easeOut,easeInOut,easeOutBack,totalCmp,Motion};
+  PALETTE,CONTRAST_PALETTE,inkColor,plane,foot,blank,sameSketch,sketchPlane,sketchHuge,sketchTurns,sketchPoint,sketchCoordinates,caption,describe,nice,bounds,clip,section,lineOf,solutionLine,lerpPlane,wave,easeOut,easeInOut,easeOutBack,totalCmp,Motion};
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
  else root.LinearGraph=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

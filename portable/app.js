@@ -508,7 +508,7 @@
  const pointList=points=>points.map(point=>`${fixed(point.x)},${fixed(point.y)}`).join(' ');
  const written=new WeakMap(),widths=new Map(),painted=[],tiles=[];
  const tileStore=svgNode('defs'),layer=svgNode('g');
- let graphFrame=0,ruler,capHeight=8.4;
+ let graphFrame=0,ruler,capHeight=8.4,grip=null;
  plot.append(tileStore,layer);
  function setAttributes(target,values){
   let cache=written.get(target);
@@ -610,12 +610,34 @@
  function refreshGraph(){
   const animate=!reducedMotion(),sketch=model.sketch();
   figure.classList.toggle('three',model.dimension()===3);
+  figure.classList.toggle('turns',graph.sketchTurns(sketch));
   setText(plotCaption,graph.caption(sketch));
   motion.update(sketch,clock(),animate);
   if(!animate)motion.settle();
   if(!graphFrame)drawGraph();
  }
  const repaintGraph=()=>{if(!graphFrame)drawGraph();};
+ function holdGraph(event){
+  if(event.button!==0||!figure.classList.contains('turns'))return;
+  grip={id:event.pointerId,x:event.clientX,y:event.clientY};
+  plot.setPointerCapture(event.pointerId);
+  figure.classList.add('held');
+ }
+ function turnGraph(event){
+  if(grip?.id!==event.pointerId)return;
+  motion.turn(event.clientX-grip.x,event.clientY-grip.y,clock());
+  Object.assign(grip,{x:event.clientX,y:event.clientY});
+  repaintGraph();
+ }
+ function releaseGraph(event){
+  if(grip?.id!==event.pointerId)return;
+  grip=null;
+  figure.classList.remove('held');
+ }
+ plot.addEventListener('pointerdown',holdGraph);
+ plot.addEventListener('pointermove',turnGraph);
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])plot.addEventListener(type,releaseGraph);
+ plot.addEventListener('dblclick',()=>{if(motion.straighten(clock(),!reducedMotion()))repaintGraph();});
  if(typeof ResizeObserver==='function')new ResizeObserver(repaintGraph).observe(plot);
  else window.addEventListener('resize',repaintGraph);
  onMediaChange(reducedQuery,()=>{if(reducedMotion())motion.settle();drawGraph();});

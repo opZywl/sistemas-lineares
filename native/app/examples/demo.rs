@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use comum::{capture, click, settle};
 use sistemas_lineares::gfx::save_png;
+use sistemas_lineares::layout::{BASE_CLIENT_HEIGHT, BASE_CLIENT_WIDTH};
 use sistemas_lineares::{Button, Handles, Launch, create, diagnostics, dispatch, pump};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Gdi::{RDW_ALLCHILDREN, RDW_INVALIDATE, RDW_UPDATENOW, RedrawWindow};
@@ -150,7 +151,10 @@ fn main() -> windows::core::Result<()> {
             let _ = std::fs::remove_file(&caminho);
         }
     }
-    let handles = create(&Launch::background((-4000, 0), (1160, 810)))?;
+    let handles = create(&Launch::background(
+        (-4000, 0),
+        (BASE_CLIENT_WIDTH, BASE_CLIENT_HEIGHT),
+    ))?;
     let main = handles.main;
     let mut filme = Filme {
         pasta: pasta.clone(),

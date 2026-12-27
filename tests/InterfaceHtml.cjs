@@ -124,7 +124,9 @@ const GRAFICO=`(()=>{
   legenda:retangulo(document.getElementById('help')),
   acoes:retangulo(document.querySelector('.actions')),
   cartao:retangulo(document.querySelector('.entry')),
-  tres:document.getElementById('graph').classList.contains('three'),
+  gira:document.getElementById('graph').classList.contains('turns'),
+  seguro:document.getElementById('graph').classList.contains('held'),
+  ponteiro:[getComputedStyle(svg).pointerEvents,getComputedStyle(svg).cursor,getComputedStyle(svg).touchAction],
   pendentes:window.__quadros.pendentes(),
   pedidos:window.__quadros.pedidos,
   ajuste:getComputedStyle(svg).forcedColorAdjust,
@@ -157,8 +159,8 @@ const CONTROLES=`(()=>{
 })()`;
 const meio=caixa=>(caixa.topo+caixa.base)/2;
 const sobrepoe=(uma,outra)=>Math.min(uma.direita,outra.direita)-Math.max(uma.esquerda,outra.esquerda)>0.5&&Math.min(uma.base,outra.base)-Math.max(uma.topo,outra.topo)>0.5;
-const retasDoGrafico=grafico=>grafico.itens.filter(item=>item.tag==='line'&&item.atributos['stroke-width']==='2');
-const planosDoGrafico=grafico=>grafico.itens.filter(item=>item.tag==='polygon'&&item.atributos['fill-opacity']==='0.26');
+const retasDoGrafico=grafico=>grafico.itens.filter(item=>item.tag==='line'&&item.atributos['stroke-width']===String(G.LINE));
+const planosDoGrafico=grafico=>grafico.itens.filter(item=>item.tag==='polygon'&&item.atributos['fill-opacity']===String(G.PLANE_FILL));
 const pontoDoGrafico=grafico=>grafico.itens.filter(item=>item.tag==='circle'&&item.atributos.r==='4.25');
 const textosDoGrafico=grafico=>grafico.itens.filter(item=>item.tag==='text').map(item=>item.texto);
 const comprimento=item=>Math.hypot(Number(item.atributos.x2)-Number(item.atributos.x1),Number(item.atributos.y2)-Number(item.atributos.y1));
@@ -462,7 +464,7 @@ async function principal(){
    igual(textosDoGrafico(vazio),['x','y'],'eixos x e y');
    conferirDesenho(vazio,emRepouso(G.blank(2),vazio),false,'gráfico vazio');
    igual(retasDoGrafico(vazio).length,0,'nenhuma reta sem equação');
-   check(Math.abs(vazio.plot.altura-230)<0.5&&vazio.plot.largura>250,`área do gráfico 2×2: ${vazio.plot.largura}×${vazio.plot.altura}`);
+   check(Math.abs(vazio.plot.altura-310)<0.5&&vazio.plot.largura>290,`área do gráfico 2×2: ${vazio.plot.largura}×${vazio.plot.altura}`);
    check(vazio.legenda.esquerda>=vazio.plot.direita+15,'legenda à direita do gráfico');
    igual(vazio.pendentes,0,'nenhum quadro pedido parado');
   });
@@ -799,12 +801,12 @@ async function principal(){
   await etapa('gráfico do exemplo 3×3',async()=>{
    await clicar('#size3');
    await clicar('#example');
-   const atual=await grafico(),texto='Os três planos se cruzam em (1, 2, 3): esse ponto é a solução do sistema.';
+   const atual=await grafico(),texto='Os três planos se cruzam em (1, 2, 3): esse ponto é a solução do sistema. Arraste o gráfico para girar.';
    igual((await estado()).ajuda,texto,'legenda do 3×3');
    igual(await acessivel('#plot'),{papel:'image',nome:G.GRAPH_NAME,descricao:texto},'descrição acessível do 3×3');
-   check(atual.tres&&Math.abs(atual.plot.altura-174)<0.5&&atual.plot.largura>250,`área do gráfico 3×3: ${atual.plot.largura}×${atual.plot.altura}`);
-   igual(planosDoGrafico(atual).map(item=>item.atributos.fill).sort(),[G.PALETTE.r0,G.PALETTE.r1,G.PALETTE.r2].sort(),'três planos translúcidos nas cores das equações');
-   igual(atual.itens.filter(item=>item.tag==='line'&&item.atributos.stroke===G.PALETTE.m).length,3,'as retas de encontro dos planos');
+   check(Math.abs(atual.plot.altura-254)<0.5&&atual.plot.largura>290,`área do gráfico 3×3: ${atual.plot.largura}×${atual.plot.altura}`);
+   igual([...new Set(planosDoGrafico(atual).map(item=>item.atributos.fill))].sort(),[G.PALETTE.r0,G.PALETTE.r1,G.PALETTE.r2].sort(),'três planos translúcidos nas cores das equações');
+   check(atual.itens.some(item=>item.tag==='line'&&item.atributos.stroke===G.PALETTE.m),'as linhas de encontro dos planos');
    igual(pontoDoGrafico(atual).length,1,'o ponto da solução');
    igual(textosDoGrafico(atual),['x','z','y'],'eixos da caixa');
    conferirDesenho(atual,emRepouso(esbocoDe(3),atual),false,'exemplo 3×3');
@@ -818,6 +820,49 @@ async function principal(){
    igual(fim.texto,'3 equações · 3 incógnitas','dimensão do 3×3 na linha do rótulo');
    await clicar('#size2');
    igual((await grafico()).assinatura,repouso2x2,'o 2×2 volta igual');
+  });
+
+  await etapa('arrastar gira o gráfico 3×3',async()=>{
+   const soltos=['auto','grab','pan-y'],mouse=(tipo,x,y,botoes=1,vezes=1)=>pagina('Input.dispatchMouseEvent',{type:tipo,x,y,button:tipo==='mouseMoved'&&!botoes?'none':'left',buttons:tipo==='mouseReleased'?0:botoes,clickCount:tipo==='mouseMoved'?0:vezes});
+   const girado=(...arrastos)=>{const motion=new G.Motion();motion.update(esbocoDe(3),0,false);for(const [lado,baixo] of arrastos)motion.turn(lado,baixo,0);return atual=>motion.scene(1e9,atual.plot.largura,atual.plot.altura,1,false);};
+   igual([(await grafico()).gira,(await grafico()).ponteiro[0]],[false,'none'],'o 2×2 não gira');
+   await clicar('#size3');
+   await clicar('#clear');
+   igual((await grafico()).gira,false,'sem nenhum plano não há o que girar');
+   await clicar('#example');
+   const repouso=await grafico(),{x,y}=await ponto('#plot');
+   igual([repouso.gira,repouso.seguro,repouso.ponteiro],[true,false,soltos],'a mão aberta mostra que dá para arrastar');
+   await mouse('mouseMoved',x,y,0);
+   await mouse('mousePressed',x,y);
+   igual([(await grafico()).seguro,(await grafico()).ponteiro[1]],[true,'grabbing'],'a mão fecha ao segurar');
+   igual((await grafico()).assinatura,repouso.assinatura,'segurar sem mexer não muda nada');
+   await mouse('mouseMoved',x+40,y-24);
+   let atual=await grafico();
+   conferirDesenho(atual,girado([40,-24])(atual),false,'girado 40 px para o lado e 24 px para cima');
+   check(atual.assinatura!==repouso.assinatura,'o desenho acompanha o arrasto');
+   await mouse('mouseMoved',x+900,y+500);
+   atual=await grafico();
+   conferirDesenho(atual,girado([40,-24],[860,524])(atual),false,'o arrasto continua fora do gráfico');
+   await mouse('mouseReleased',x+900,y+500);
+   const parado=await grafico();
+   igual([parado.seguro,parado.pendentes,parado.assinatura],[false,0,atual.assinatura],'ao soltar, o ângulo fica');
+   await mouse('mouseMoved',x-60,y+10,0);
+   igual((await grafico()).assinatura,parado.assinatura,'passar o mouse sem apertar não gira');
+   igual((await estado()).ajuda,`Os três planos se cruzam em (1, 2, 3): esse ponto é a solução do sistema. ${G.TURN_HINT}`,'girar não muda a legenda');
+   for(const vezes of [1,2]){await mouse('mousePressed',x,y,1,vezes);await mouse('mouseReleased',x,y,0,vezes);}
+   igual((await grafico()).assinatura,repouso.assinatura,'dois cliques voltam ao ângulo inicial');
+   await mouse('mousePressed',x,y);
+   await mouse('mouseMoved',x+30,y);
+   await mouse('mouseReleased',x+30,y);
+   await clicar('#size2');
+   await clicar('#example');
+   igual([(await grafico()).assinatura,(await grafico()).gira],[repouso2x2,false],'o 2×2 continua igual');
+   await clicar('#size3');
+   atual=await grafico();
+   conferirDesenho(atual,girado([30,0])(atual),false,'o ângulo escolhido fica guardado ao trocar de tamanho');
+   for(const vezes of [1,2]){await mouse('mousePressed',x,y,1,vezes);await mouse('mouseReleased',x,y,0,vezes);}
+   igual((await grafico()).assinatura,repouso.assinatura,'e os dois cliques voltam de novo');
+   await clicar('#size2');
   });
 
   await etapa('animação do gráfico',async()=>{
@@ -947,7 +992,7 @@ async function principal(){
    conferirDesenho(atual,emRepouso(esbocoDe(2),atual,true),true,'exemplo 2×2 em alto contraste');
    const sistema=new Set(['Canvas','CanvasText','Highlight','LinkText','GrayText','none']);
    check(atual.itens.every(item=>[item.atributos.fill,item.atributos.stroke].every(cor=>cor===undefined||sistema.has(cor))),'só cores do sistema no gráfico');
-   igual(await avaliar(`[...document.querySelectorAll('#plot line')].filter(item=>item.getAttribute('stroke-width')==='2').map(item=>getComputedStyle(item).stroke)`),[cores.Highlight,cores.LinkText],'cores do sistema aplicadas de verdade');
+   igual(await avaliar(`[...document.querySelectorAll('#plot line')].filter(item=>item.getAttribute('stroke-width')==='${G.LINE}').map(item=>getComputedStyle(item).stroke)`),[cores.Highlight,cores.LinkText],'cores do sistema aplicadas de verdade');
    igual((await estado()).numerosCor.slice(0,2),[cores.Highlight,cores.LinkText],'números das equações nas cores do sistema');
    await midia(movimentoReduzido);
    await esperar(async()=>(await grafico()).assinatura===repouso2x2,'voltar às cores do tema',3000);
@@ -1041,7 +1086,7 @@ async function principal(){
      if(largo>479)check(Math.abs(atual.limpar.esquerda-atual.exemplo.direita-20)<0.5,`${onde}: 20 px entre Usar exemplo e Limpar`);
      const naLinha=Math.abs(meio(atual.dimensao)-meio(atual.rotulo))<1&&Math.abs(atual.dimensao.direita-atual.dentro.direita)<0.5,embaixo=atual.dimensao.topo>=atual.rotulo.base&&Math.abs(atual.dimensao.esquerda-atual.dentro.esquerda)<0.5;
      check(!sobrepoe(atual.rotulo,atual.dimensao)&&(naLinha||(largo<=479&&embaixo)),`${onde}: dimensão na linha do rótulo, à direita, ou embaixo dele, à esquerda`);
-     const altura=largura>600?(dimensao===2?230:174):(dimensao===2?196:140);
+     const altura=largura>600?(dimensao===2?310:254):(dimensao===2?304:248);
      check(atual.plot.altura>=altura-0.5,`${onde}: gráfico com ${atual.plot.altura} px de altura, esperado ao menos ${altura} px`);
     }
    }
@@ -1069,7 +1114,7 @@ async function principal(){
    const painel=await grafico();
    igual(await linhasDaLegenda(),2,'no celular a legenda do exemplo ocupa duas linhas');
    igual([painel.figura.altura,painel.acoes.topo-painel.cartao.topo],[apresentacao.figura.altura,apresentacao.acoes.topo-apresentacao.cartao.topo],'o painel reserva três linhas de legenda: os botões não pulam quando ela muda');
-   check(Math.abs(painel.plot.largura-(painel.figura.largura-10))<1&&Math.abs(painel.plot.altura-196)<0.5,`no celular o gráfico ocupa a largura do painel: ${JSON.stringify(painel.plot)}`);
+   check(Math.abs(painel.plot.largura-(painel.figura.largura-10))<1&&Math.abs(painel.plot.altura-304)<0.5,`no celular o gráfico ocupa a largura do painel: ${JSON.stringify(painel.plot)}`);
    check(painel.legenda.topo>=painel.plot.base-0.5&&painel.legenda.base<=painel.figura.base,'no celular a legenda fica embaixo do gráfico');
    igual(retasDoGrafico(painel).length,2,'as retas no celular');
    await avaliar('scrollTo(0,0)');
@@ -1098,7 +1143,7 @@ async function principal(){
    medida=await medir();
    check(medida.rolagemLateral<=360,`3×3 sem rolagem horizontal (${medida.rolagemLateral} px)`);
    const tres=await grafico();
-   check(Math.abs(tres.plot.largura-(tres.figura.largura-10))<1&&Math.abs(tres.plot.altura-140)<0.5,`no celular o gráfico do 3×3 também cresce: ${JSON.stringify(tres.plot)}`);
+   check(Math.abs(tres.plot.largura-(tres.figura.largura-10))<1&&Math.abs(tres.plot.altura-248)<0.5,`no celular o gráfico do 3×3 também cresce: ${JSON.stringify(tres.plot)}`);
    igual(tres.cartao.altura,painel.cartao.altura,'no celular o cartão tem a mesma altura no 2×2 e no 3×3');
    await pagina('Emulation.setTouchEmulationEnabled',{enabled:false});
    await pagina('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});

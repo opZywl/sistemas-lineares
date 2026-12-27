@@ -1444,12 +1444,7 @@ impl App {
             Align::Left,
             VAlign::Top,
         );
-        canvas.card(
-            layout.entry,
-            palette.surface,
-            palette.border,
-            palette.card_highlight,
-        );
+        canvas.card(layout.entry, palette.surface, palette.border);
         canvas.icon_view(Icon::Grid, layout.entry_icon, palette.icon);
         canvas.text(
             model::ENTRY_TITLE,
@@ -1558,8 +1553,8 @@ impl App {
                     Font::Medium,
                     palette.muted,
                     layout.operators[row][column],
-                    Align::Left,
-                    VAlign::Top,
+                    Align::Center,
+                    VAlign::Center,
                 );
             }
             for column in 0..4 {
@@ -1619,7 +1614,7 @@ impl App {
         }
     }
 
-    fn draw_graph(&self, ui: &mut Ui, canvas: &Canvas, layout: &Layout, now: f64) {
+    fn draw_graph(&mut self, ui: &mut Ui, canvas: &Canvas, layout: &Layout, now: f64) {
         if layout.graph.is_empty() || layout.plot.is_empty() {
             return;
         }
@@ -1630,6 +1625,26 @@ impl App {
             Some(palette.graph_stroke),
         );
         let plot = layout.plot;
+        let id = Id::unique("grafico");
+        let turns = self.sketch.turns();
+        let sense = if turns {
+            Sense::CLICK | Sense::DRAG
+        } else {
+            Sense::hover()
+        };
+        let response = ui.interact(canvas.at(plot), id, sense);
+        if turns {
+            if response.double_clicked() {
+                self.motion.straighten(now, self.animate);
+            } else if response.dragged() {
+                let moved = response.drag_delta();
+                self.motion
+                    .turn(f64::from(moved.x), f64::from(moved.y), now);
+                ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
+            } else if response.hovered() {
+                ui.ctx().set_cursor_icon(CursorIcon::Grab);
+            }
+        }
         let items = self.motion.scene(
             now,
             f64::from(plot.w),
@@ -1641,8 +1656,6 @@ impl App {
         if self.motion.busy(now, palette.high_contrast) {
             ui.ctx().request_repaint();
         }
-        let id = Id::unique("grafico");
-        let response = ui.interact(canvas.at(plot), id, Sense::hover());
         response.widget_info(|| WidgetInfo::labeled(Role::Image, true, graph::GRAPH_NAME));
         ui.ctx().accesskit_node_builder(id, |node| {
             node.set_description(self.caption.clone());
@@ -1705,7 +1718,6 @@ impl App {
             layout.solution,
             palette.solution_fill,
             palette.solution_stroke,
-            palette.card_highlight,
         );
         canvas.text(
             model::RESULT_LABEL,
@@ -1929,7 +1941,7 @@ impl App {
         let colors = tile_colors(&palette, stale);
         for (index, value) in values.iter().enumerate().take(3) {
             let tile = layout.tiles[index];
-            canvas.card(tile, colors.fill, colors.stroke, palette.card_highlight);
+            canvas.card(tile, colors.fill, colors.stroke);
             canvas.text(
                 VARIABLE_NAMES[index],
                 Font::Heading,
@@ -2242,12 +2254,7 @@ impl App {
             Align::Left,
             VAlign::Top,
         );
-        canvas.card(
-            layout.sheet,
-            palette.surface,
-            palette.border,
-            palette.card_highlight,
-        );
+        canvas.card(layout.sheet, palette.surface, palette.border);
         self.button(
             ui,
             canvas,

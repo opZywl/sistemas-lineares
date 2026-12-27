@@ -20,14 +20,15 @@ pub const LABEL_LIMIT: usize = 7;
 pub const TEXT_HEIGHT: f64 = 14.0;
 pub const CHAR_WIDTH: f64 = 7.0;
 
-const SX_X: f64 = std::f64::consts::FRAC_1_SQRT_2;
-const SX_Z: f64 = -std::f64::consts::FRAC_1_SQRT_2;
-const SY_X: f64 = 0.29883623873011983;
-const SY_Y: f64 = -0.9063077870366499;
-const SY_Z: f64 = 0.29883623873011983;
-const DEPTH_X: f64 = 0.6408563820557885;
-const DEPTH_Y: f64 = 0.42261826174069944;
-const DEPTH_Z: f64 = 0.6408563820557885;
+pub const TILT_LOW: f64 = 8.0;
+pub const TILT_HIGH: f64 = 82.0;
+pub const TURN_SPEED: f64 = 0.5;
+pub const RETURN: f64 = 0.5;
+pub const SWAY: f64 = 26.0;
+pub const SWAY_TIME: f64 = 2.2;
+const LETTER_GAP: f64 = 10.0;
+pub const PLANE_FILL: f64 = 0.7;
+pub const LINE: f64 = 2.5;
 
 pub const INTRO_TWO: &str = "Cada equação é uma reta no plano. Preencha uma equação e ela aparece aqui, na cor do seu número.";
 pub const INTRO_THREE: &str = "Cada equação é um plano no espaço. Preencha uma equação e ele aparece aqui, na cor do seu número.";
@@ -47,6 +48,7 @@ pub const PARALLEL_PLANES: &str =
     "Os planos são paralelos e nunca se encontram: o sistema não tem solução.";
 pub const NO_COMMON_POINT: &str =
     "Não existe um ponto comum aos três planos: o sistema não tem solução.";
+pub const TURN_HINT: &str = "Arraste o gráfico para girar.";
 pub const GRAPH_NAME: &str = "Gráfico do sistema";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -132,6 +134,12 @@ impl Sketch {
         self.rows.contains(&Row::Huge)
     }
 
+    pub fn turns(&self) -> bool {
+        self.dimension == 3
+            && !self.huge()
+            && self.rows.iter().any(|row| matches!(row, Row::Drawn(_)))
+    }
+
     pub fn point(&self) -> Option<[f64; 3]> {
         match &self.verdict {
             Verdict::Point { at, .. } => *at,
@@ -159,6 +167,15 @@ fn numbered(rows: &[usize]) -> String {
 }
 
 pub fn caption(sketch: &Sketch) -> String {
+    let text = verdict_caption(sketch);
+    if sketch.turns() {
+        format!("{text} {TURN_HINT}")
+    } else {
+        text
+    }
+}
+
+fn verdict_caption(sketch: &Sketch) -> String {
     let three = sketch.dimension == 3;
     let rows = &sketch.rows;
     let picked = |wanted: fn(&Row) -> bool| -> Vec<usize> {
@@ -487,6 +504,36 @@ pub fn ease_out_back(value: f64) -> f64 {
     1.0 + c3 * rest * rest * rest + c1 * rest * rest
 }
 
+fn swell(value: f64) -> f64 {
+    let amount = clamp01(value);
+    let rest = 1.0 - amount;
+    16.0 * amount * amount * rest * rest
+}
+
+fn wave(degrees: f64) -> (f64, f64) {
+    let quarter = (degrees / 90.0 + 0.5).floor();
+    let angle = (degrees - quarter * 90.0) * (std::f64::consts::PI / 180.0);
+    let square = angle * angle;
+    let series = |first: f64, start: f64| {
+        let mut term = first;
+        let mut sum = first;
+        for step in 0..8 {
+            let next = start + 2.0 * f64::from(step);
+            term *= -square / (next * (next + 1.0));
+            sum += term;
+        }
+        sum
+    };
+    let sine = series(angle, 2.0);
+    let cosine = series(1.0, 1.0);
+    match quarter.rem_euclid(4.0) as i32 {
+        0 => (sine, cosine),
+        1 => (cosine, -sine),
+        2 => (-sine, -cosine),
+        _ => (-cosine, sine),
+    }
+}
+
 fn add(first: [f64; 3], second: [f64; 3]) -> [f64; 3] {
     [
         first[0] + second[0],
@@ -788,6 +835,133 @@ struct Shown {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pose {
+    pub turn: f64,
+    pub tilt: f64,
+}
+
+impl Pose {
+    pub const REST: Pose = Pose {
+        turn: 45.0,
+        tilt: 25.0,
+    };
+
+    fn lerp(self, other: Pose, amount: f64) -> Pose {
+        Pose {
+            turn: self.turn + (other.turn - self.turn) * amount,
+            tilt: self.tilt + (other.tilt - self.tilt) * amount,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Piece {
+    row: usize,
+    shown: Shown,
+    points: Vec<[f64; 3]>,
+    seams: Vec<Option<f64>>,
+}
+
+impl Piece {
+    fn new(row: usize, shown: Shown, low: [f64; 3], high: [f64; 3]) -> Option<Piece> {
+        let whole = section(shown.plane, low, high);
+        if whole.is_empty() {
+            return None;
+        }
+        let middle = scale(
+            whole.iter().fold([0.0; 3], |sum, point| add(sum, *point)),
+            1.0 / whole.len() as f64,
+        );
+        Some(Piece {
+            row,
+            shown,
+            seams: vec![None; whole.len()],
+            points: whole
+                .into_iter()
+                .map(|point| lerp3(middle, point, shown.progress))
+                .collect(),
+        })
+    }
+
+    fn split(self, root: &Piece, eye: [f64; 3], slack: f64) -> [Option<Piece>; 2] {
+        let plane = root.shown.plane;
+        let facing = if dot(plane.normal, eye) < 0.0 {
+            -1.0
+        } else {
+            1.0
+        };
+        let sides: Vec<f64> = self
+            .points
+            .iter()
+            .map(|point| {
+                let side = facing * (dot(plane.normal, *point) - plane.offset);
+                if side.abs() <= slack { 0.0 } else { side }
+            })
+            .collect();
+        if sides.iter().all(|side| *side >= 0.0) {
+            return [None, Some(self)];
+        }
+        if sides.iter().all(|side| *side <= 0.0) {
+            return [Some(self), None];
+        }
+        let half = |sign: f64, seam: f64| {
+            let mut points = Vec::new();
+            let mut seams = Vec::new();
+            for index in 0..self.points.len() {
+                let next = (index + 1) % self.points.len();
+                let here = sign * sides[index];
+                let there = sign * sides[next];
+                if here >= 0.0 {
+                    points.push(self.points[index]);
+                    seams.push(if here == 0.0 && there < 0.0 {
+                        Some(seam)
+                    } else {
+                        self.seams[index]
+                    });
+                }
+                if (here > 0.0 && there < 0.0) || (here < 0.0 && there > 0.0) {
+                    points.push(lerp3(
+                        self.points[index],
+                        self.points[next],
+                        here / (here - there),
+                    ));
+                    seams.push(if here > 0.0 {
+                        Some(seam)
+                    } else {
+                        self.seams[index]
+                    });
+                }
+            }
+            Some(Piece {
+                points,
+                seams,
+                ..self
+            })
+        };
+        let meet =
+            self.shown.alpha.min(root.shown.alpha) * self.shown.progress.min(root.shown.progress);
+        [half(-1.0, 0.0), half(1.0, meet)]
+    }
+}
+
+fn stack(mut pieces: Vec<Piece>, eye: [f64; 3], slack: f64, sorted: &mut Vec<Piece>) {
+    if pieces.is_empty() {
+        return;
+    }
+    let root = pieces.remove(0);
+    let mut behind = Vec::new();
+    let mut ahead = Vec::new();
+    for piece in pieces {
+        let [back, front] = piece.split(&root, eye, slack);
+        behind.extend(back);
+        ahead.extend(front);
+    }
+    stack(behind, eye, slack, sorted);
+    sorted.push(root);
+    stack(ahead, eye, slack, sorted);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Track {
     target: Option<Plane>,
     appear: f64,
@@ -1022,6 +1196,10 @@ pub struct Motion {
     view_from: Option<Bounds>,
     view_start: f64,
     set_start: f64,
+    pose: Pose,
+    pose_from: Option<Pose>,
+    pose_start: f64,
+    sway: f64,
 }
 
 impl Default for Motion {
@@ -1048,6 +1226,10 @@ impl Motion {
             view_from: None,
             view_start: f64::NEG_INFINITY,
             set_start: f64::NEG_INFINITY,
+            pose: Pose::REST,
+            pose_from: None,
+            pose_start: f64::NEG_INFINITY,
+            sway: f64::NEG_INFINITY,
         }
     }
 
@@ -1063,6 +1245,7 @@ impl Motion {
         if !animate && sketch.dimension != self.sketch.dimension {
             self.tracks = [Track::default(); 3];
             self.marker = Marker::default();
+            self.sway = f64::NEG_INFINITY;
         }
         let huge = sketch.huge();
         for (row, track) in self.tracks.iter_mut().enumerate() {
@@ -1071,6 +1254,9 @@ impl Motion {
         }
         let point = if huge { None } else { sketch.point() };
         self.marker.retarget(point, now, animate);
+        if animate && sketch.dimension == 3 && self.marker.popped == now {
+            self.sway = now;
+        }
         let target = if huge {
             bounds(&Sketch::blank(sketch.dimension))
         } else {
@@ -1112,6 +1298,48 @@ impl Motion {
         self.view_from = None;
         self.view_start = f64::NEG_INFINITY;
         self.set_start = f64::NEG_INFINITY;
+        self.pose_from = None;
+        self.pose_start = f64::NEG_INFINITY;
+        self.sway = f64::NEG_INFINITY;
+    }
+
+    pub fn pose(&self, now: f64) -> Pose {
+        let mut pose = match self.pose_from {
+            Some(from) if now < self.pose_start + RETURN => {
+                from.lerp(self.pose, ease_in_out((now - self.pose_start) / RETURN))
+            }
+            _ => self.pose,
+        };
+        if now < self.sway + SWAY_TIME {
+            pose.turn -= SWAY * swell((now - self.sway) / SWAY_TIME);
+        }
+        pose
+    }
+
+    pub fn turn(&mut self, across: f64, down: f64, now: f64) {
+        let pose = self.pose(now);
+        self.pose = Pose {
+            turn: (pose.turn - TURN_SPEED * across).rem_euclid(360.0),
+            tilt: (pose.tilt + TURN_SPEED * down).clamp(TILT_LOW, TILT_HIGH),
+        };
+        self.pose_from = None;
+        self.pose_start = f64::NEG_INFINITY;
+        self.sway = f64::NEG_INFINITY;
+    }
+
+    pub fn straighten(&mut self, now: f64, animate: bool) -> bool {
+        let mut from = self.pose(now);
+        if from == Pose::REST {
+            return false;
+        }
+        if from.turn > Pose::REST.turn + 180.0 {
+            from.turn -= 360.0;
+        }
+        self.pose = Pose::REST;
+        self.pose_from = animate.then_some(from);
+        self.pose_start = if animate { now } else { f64::NEG_INFINITY };
+        self.sway = f64::NEG_INFINITY;
+        true
     }
 
     fn shown_view(&self, now: f64) -> Bounds {
@@ -1134,6 +1362,8 @@ impl Motion {
 
     pub fn busy(&self, now: f64, contrast: bool) -> bool {
         (self.view_from.is_some() && now < self.view_start + VIEW)
+            || (self.pose_from.is_some() && now < self.pose_start + RETURN)
+            || now < self.sway + SWAY_TIME
             || self.tracks.iter().any(|track| track.busy(now))
             || self.marker.busy(now, contrast)
             || now < self.set_start + self.settling(contrast)
@@ -1387,28 +1617,13 @@ impl Motion {
                 ))
             })
             .collect();
-        if !contrast {
-            for (row, segment) in segments.iter().enumerate() {
-                if let Some((from, to, alpha)) = segment {
-                    items.push(Item {
-                        shape: Shape::Segment {
-                            from: *from,
-                            to: *to,
-                            width: 7.0 * unit,
-                        },
-                        ink: Ink::Row(row),
-                        alpha: 0.14 * alpha,
-                    });
-                }
-            }
-        }
         for (row, segment) in segments.iter().enumerate() {
             if let Some((from, to, alpha)) = segment {
                 items.push(Item {
                     shape: Shape::Segment {
                         from: *from,
                         to: *to,
-                        width: 2.0 * unit,
+                        width: LINE * unit,
                     },
                     ink: Ink::Row(row),
                     alpha: opaque(*alpha),
@@ -1631,43 +1846,46 @@ impl Motion {
         let opaque = |alpha: f64| if contrast { 1.0 } else { alpha };
         let low = view.low();
         let high = view.high();
+        let Pose { turn, tilt } = self.pose(now);
+        let (turn_sine, turn_cosine) = wave(turn);
+        let (tilt_sine, tilt_cosine) = wave(tilt);
         let project = |point: [f64; 3]| {
+            let toward = turn_sine * point[0] + turn_cosine * point[2];
             (
-                SX_X * point[0] + SX_Z * point[2],
-                SY_X * point[0] + SY_Y * point[1] + SY_Z * point[2],
+                turn_cosine * point[0] - turn_sine * point[2],
+                tilt_sine * toward - tilt_cosine * point[1],
             )
         };
+        let mut back = low;
+        let mut front = high;
+        for (axis, facing) in [(0, turn_sine), (2, turn_cosine)] {
+            if facing < 0.0 {
+                back[axis] = high[axis];
+                front[axis] = low[axis];
+            }
+        }
         let corner = |index: usize| {
             [
-                if index & 1 != 0 { high[0] } else { low[0] },
-                if index & 2 != 0 { high[1] } else { low[1] },
-                if index & 4 != 0 { high[2] } else { low[2] },
+                if index & 1 != 0 { front[0] } else { back[0] },
+                if index & 2 != 0 { front[1] } else { back[1] },
+                if index & 4 != 0 { front[2] } else { back[2] },
             ]
         };
-        let mut min_u = f64::INFINITY;
-        let mut max_u = f64::NEG_INFINITY;
-        let mut min_v = f64::INFINITY;
-        let mut max_v = f64::NEG_INFINITY;
-        for index in 0..8 {
-            let (u, v) = project(corner(index));
-            min_u = min_u.min(u);
-            max_u = max_u.max(u);
-            min_v = min_v.min(v);
-            max_v = max_v.max(v);
-        }
         let pad_side = 12.0 * unit;
         let pad_top = 15.0 * unit;
-        let pad_bottom = 4.0 * unit;
+        let pad_bottom = 6.0 * unit;
         let room_w = (width - 2.0 * pad_side).max(1.0);
         let room_h = (height - pad_top - pad_bottom).max(1.0);
-        let zoom = (room_w / (max_u - min_u)).min(room_h / (max_v - min_v));
-        let origin_x = pad_side + (room_w - zoom * (max_u - min_u)) / 2.0 - zoom * min_u;
-        let origin_y = pad_top + (room_h - zoom * (max_v - min_v)) / 2.0 - zoom * min_v;
+        let reach = (view.half[0] * view.half[0] + view.half[2] * view.half[2]).sqrt();
+        let rise = tilt_sine * reach + tilt_cosine * view.half[1];
+        let zoom = (room_w / (2.0 * reach)).min(room_h / (2.0 * rise));
+        let middle = project(view.center);
+        let origin_x = pad_side + room_w / 2.0 - zoom * middle.0;
+        let origin_y = pad_top + room_h / 2.0 - zoom * middle.1;
         let screen = |point: [f64; 3]| {
             let (u, v) = project(point);
             Pt::new(origin_x + zoom * u, origin_y + zoom * v)
         };
-        let depth = |point: [f64; 3]| DEPTH_X * point[0] + DEPTH_Y * point[1] + DEPTH_Z * point[2];
         let panes = [
             [corner(0), corner(1), corner(5), corner(4)],
             [corner(0), corner(2), corner(6), corner(4)],
@@ -1688,10 +1906,10 @@ impl Motion {
         let grid = |axis: usize, span: usize, items: &mut Vec<Item>| {
             let mut index = (low[axis] / step).ceil() as i64;
             while (index as f64) * step <= high[axis] {
-                let mut start = low;
+                let mut start = back;
                 start[axis] = index as f64 * step;
                 let mut end = start;
-                end[span] = high[span];
+                end[span] = front[span];
                 items.push(Item {
                     shape: Shape::Segment {
                         from: screen(start),
@@ -1717,123 +1935,94 @@ impl Motion {
                 alpha: 1.0,
             });
         }
-        let x_end = screen(corner(1));
-        let z_end = screen(corner(4));
-        let y_end = screen(corner(2));
-        for (at, text, horizontal, vertical) in [
+        let beyond = |point: [f64; 3], across: f64, down: f64| {
+            let at = screen(point);
+            let gap = LETTER_GAP * unit / (across * across + down * down).sqrt();
+            Pt::new(at.x + across * gap, at.y + down * gap)
+        };
+        let top = screen(corner(2));
+        for (at, text, vertical) in [
             (
-                Pt::new(x_end.x + 4.0 * unit, x_end.y),
+                beyond([high[0], low[1], 0.0], turn_cosine, tilt_sine * turn_sine),
                 "x",
-                Anchor::Start,
                 Anchor::Middle,
             ),
             (
-                Pt::new(z_end.x - 4.0 * unit, z_end.y),
+                beyond([0.0, low[1], high[2]], -turn_sine, tilt_sine * turn_cosine),
                 "z",
-                Anchor::End,
                 Anchor::Middle,
             ),
-            (
-                Pt::new(y_end.x, y_end.y - 2.0 * unit),
-                "y",
-                Anchor::Middle,
-                Anchor::End,
-            ),
+            (Pt::new(top.x, top.y - 2.0 * unit), "y", Anchor::End),
         ] {
             items.push(Item {
                 shape: Shape::Text {
                     at,
                     text: text.to_string(),
-                    horizontal,
+                    horizontal: Anchor::Middle,
                     vertical,
                 },
                 ink: Ink::Label,
                 alpha: 1.0,
             });
         }
-        let mut sections: Vec<(f64, usize, Vec<Pt>, f64)> = Vec::new();
-        for (row, entry) in shown.iter().enumerate() {
-            let Some(entry) = entry else {
-                continue;
-            };
-            let polygon = section(entry.plane, low, high);
-            if polygon.is_empty() {
-                continue;
-            }
-            let count = polygon.len() as f64;
-            let middle = scale(
-                polygon.iter().fold([0.0; 3], |sum, point| add(sum, *point)),
-                1.0 / count,
-            );
-            let flat: Vec<Pt> = polygon.iter().map(|point| screen(*point)).collect();
-            let center = flat.iter().fold(Pt::default(), |sum, point| {
-                Pt::new(sum.x + point.x, sum.y + point.y)
-            });
-            let center = Pt::new(center.x / count, center.y / count);
-            let grown = flat
-                .iter()
-                .map(|point| center.lerp(*point, entry.progress))
-                .collect();
-            sections.push((depth(middle), row, grown, entry.alpha));
-        }
-        sections.sort_by(|first, second| first.0.total_cmp(&second.0).then(first.1.cmp(&second.1)));
-        for (_, row, points, alpha) in &sections {
+        let pieces: Vec<Piece> = shown
+            .iter()
+            .enumerate()
+            .filter_map(|(row, entry)| Piece::new(row, (*entry)?, low, high))
+            .collect();
+        let flat = |piece: &Piece| -> Vec<Pt> {
+            piece.points.iter().map(|point| screen(*point)).collect()
+        };
+        let solved = pieces
+            .iter()
+            .find(|piece| self.sketch.plane(piece.row).is_some())
+            .filter(|_| self.sketch.verdict == Verdict::Plane)
+            .map(|piece| (flat(piece), piece.shown.alpha));
+        let eye = [
+            tilt_cosine * turn_sine,
+            tilt_sine,
+            tilt_cosine * turn_cosine,
+        ];
+        let mut sorted = Vec::new();
+        stack(pieces, eye, 1e-9 * view.half[0], &mut sorted);
+        for piece in &sorted {
+            let points = flat(piece);
+            let alpha = piece.shown.alpha;
             if !contrast {
                 items.push(Item {
                     shape: Shape::Polygon {
                         points: points.clone(),
                     },
-                    ink: Ink::Row(*row),
-                    alpha: 0.26 * alpha,
+                    ink: Ink::Row(piece.row),
+                    alpha: PLANE_FILL * alpha,
                 });
             }
-            items.push(Item {
-                shape: Shape::Outline {
-                    points: points.clone(),
-                    width: 1.25 * unit,
-                },
-                ink: Ink::Row(*row),
-                alpha: opaque(0.95 * alpha),
-            });
-        }
-        if self.sketch.verdict == Verdict::Plane {
-            if let Some((_, _, points, alpha)) = sections
-                .iter()
-                .filter(|section| self.sketch.plane(section.1).is_some())
-                .min_by_key(|section| section.1)
-            {
-                items.push(Item {
-                    shape: Shape::Outline {
-                        points: points.clone(),
-                        width: 2.0 * unit,
-                    },
-                    ink: Ink::Set,
-                    alpha: opaque(*alpha),
-                });
-            }
-        }
-        for first in 0..shown.len() {
-            for second in first + 1..shown.len() {
-                let (Some(one), Some(two)) = (shown[first], shown[second]) else {
-                    continue;
+            for (index, seam) in piece.seams.iter().enumerate() {
+                let (ink, alpha) = match seam {
+                    None => (Ink::Row(piece.row), 0.95 * alpha),
+                    Some(strength) if *strength > 0.0 => (Ink::Meet, 0.8 * strength),
+                    Some(_) => continue,
                 };
-                let Some((point, direction)) = line_of(one.plane, two.plane) else {
-                    continue;
-                };
-                let Some((start, end)) = clip(point, direction, low, high, 3) else {
-                    continue;
-                };
-                let strength = one.alpha.min(two.alpha) * one.progress.min(two.progress);
                 items.push(Item {
                     shape: Shape::Segment {
-                        from: screen(start),
-                        to: screen(end),
-                        width: unit,
+                        from: points[index],
+                        to: points[(index + 1) % points.len()],
+                        width: 1.25 * unit,
                     },
-                    ink: Ink::Meet,
-                    alpha: opaque(0.5 * strength),
+                    ink,
+                    alpha: opaque(alpha),
                 });
             }
+        }
+        if let Some((points, alpha)) = solved {
+            items.push(Item {
+                shape: Shape::Outline {
+                    points,
+                    width: 2.0 * unit,
+                },
+                ink: Ink::Set,
+                alpha: opaque(alpha),
+            });
         }
         if self.sketch.verdict == Verdict::Line {
             let planes: Vec<Option<Plane>> =
@@ -2421,6 +2610,10 @@ mod tests {
         }
     }
 
+    fn gira(text: &str) -> String {
+        format!("{text} {TURN_HINT}")
+    }
+
     fn rest(sketch: &Sketch, width: f64, height: f64) -> Vec<Item> {
         let mut motion = Motion::new();
         motion.update(sketch, 0.0, false);
@@ -2479,13 +2672,13 @@ mod tests {
         sketch.rows[0] = plane3(1.0, 0.0, 0.0, 1.0);
         assert_eq!(
             caption(&sketch),
-            "Preencha as equações 2 e 3 para ver onde os planos se cruzam."
+            gira("Preencha as equações 2 e 3 para ver onde os planos se cruzam.")
         );
         sketch.rows[1] = Row::Trivial;
         sketch.rows[2] = Row::Partial;
         assert_eq!(
             caption(&sketch),
-            "Preencha a equação 3 para ver onde os planos se cruzam."
+            gira("Preencha a equação 3 para ver onde os planos se cruzam.")
         );
         let mut duas = Sketch::blank(2);
         duas.rows[1] = plane2(1.0, 1.0, 1.0);
@@ -2499,7 +2692,7 @@ mod tests {
         );
         assert_eq!(
             caption(&exemplo3()),
-            "Os três planos se cruzam em (1, 2, 3): esse ponto é a solução do sistema."
+            gira("Os três planos se cruzam em (1, 2, 3): esse ponto é a solução do sistema.")
         );
         let longe = Sketch {
             verdict: Verdict::Point {
@@ -2560,7 +2753,9 @@ mod tests {
         };
         assert_eq!(
             caption(&plano),
-            "As outras equações valem para qualquer ponto (0 = 0), então todo o plano da equação 2 é solução."
+            gira(
+                "As outras equações valem para qualquer ponto (0 = 0), então todo o plano da equação 2 é solução."
+            )
         );
         let enorme = Sketch {
             rows: vec![Row::Huge, plane2(1.0, 1.0, 1.0)],
@@ -2576,7 +2771,7 @@ mod tests {
             ],
             verdict: Verdict::Nothing { rank: 2 },
         };
-        assert_eq!(caption(&prisma), NO_COMMON_POINT);
+        assert_eq!(caption(&prisma), gira(NO_COMMON_POINT));
     }
 
     #[test]
@@ -2653,15 +2848,16 @@ mod tests {
     fn cena_3d_em_repouso_tem_planos_ordenados_e_ponto() {
         let items = rest(&exemplo3(), 147.0, 70.0);
         inside(&items, 147.0, 70.0, 0.01);
-        let fills = items
-            .iter()
-            .filter(|item| {
-                matches!(item.ink, Ink::Row(_)) && matches!(item.shape, Shape::Polygon { .. })
-            })
-            .count();
-        assert_eq!(fills, 3);
-        let meets = items.iter().filter(|item| item.ink == Ink::Meet).count();
-        assert_eq!(meets, 3);
+        for row in 0..3 {
+            let fills = items
+                .iter()
+                .filter(|item| {
+                    item.ink == Ink::Row(row) && matches!(item.shape, Shape::Polygon { .. })
+                })
+                .count();
+            assert_eq!(fills, [1, 2, 4][row], "pedaços do plano {row}");
+        }
+        assert!(items.iter().any(|item| item.ink == Ink::Meet));
         assert_eq!(
             items.iter().filter(|item| item.ink == Ink::Point).count(),
             1
@@ -2674,6 +2870,304 @@ mod tests {
             })
             .collect();
         assert_eq!(texts, ["x", "z", "y"]);
+    }
+
+    const POSES: [(f64, f64); 12] = [
+        (45.0, 25.0),
+        (0.0, 8.0),
+        (12.0, 40.0),
+        (90.0, 25.0),
+        (118.0, 60.0),
+        (165.0, 82.0),
+        (180.0, 33.0),
+        (201.0, 12.0),
+        (249.0, 55.0),
+        (270.0, 25.0),
+        (299.0, 71.0),
+        (346.5, 18.5),
+    ];
+
+    fn sistemas3() -> Vec<Sketch> {
+        let sistema = |rows: Vec<Row>, verdict: Verdict| Sketch {
+            dimension: 3,
+            rows,
+            verdict,
+        };
+        vec![
+            exemplo3(),
+            sistema(
+                vec![
+                    plane3(1.0, 0.0, 0.0, 1.0),
+                    plane3(0.0, 1.0, 0.0, -1.0),
+                    plane3(0.0, 0.0, 1.0, 2.0),
+                ],
+                Verdict::Point {
+                    at: Some([1.0, -1.0, 2.0]),
+                    coordinates: vec!["1".to_string(), "-1".to_string(), "2".to_string()],
+                },
+            ),
+            sistema(
+                vec![
+                    plane3(1.0, 1.0, 1.0, 1.0),
+                    plane3(1.0, 1.0, 1.0, 2.0),
+                    plane3(1.0, -1.0, 0.0, 0.0),
+                ],
+                Verdict::Nothing { rank: 2 },
+            ),
+            sistema(
+                vec![
+                    plane3(1.0, 1.0, 1.0, 3.0),
+                    plane3(1.0, -1.0, 0.0, 0.0),
+                    plane3(2.0, 0.0, 1.0, 3.0),
+                ],
+                Verdict::Line,
+            ),
+            sistema(
+                vec![
+                    plane3(1.0, 2.0, 3.0, 4.0),
+                    plane3(2.0, 4.0, 6.0, 8.0),
+                    plane3(3.0, 6.0, 9.0, 12.0),
+                ],
+                Verdict::Plane,
+            ),
+            sistema(
+                vec![
+                    Row::Trivial,
+                    plane3(0.0, 1.0, 0.0, -7.0),
+                    plane3(3.0, 1.0, -2.0, -9.0),
+                ],
+                Verdict::Line,
+            ),
+        ]
+    }
+
+    fn sentido(pose: (f64, f64)) -> [f64; 3] {
+        let ((turn_sine, turn_cosine), (tilt_sine, tilt_cosine)) = (wave(pose.0), wave(pose.1));
+        [
+            tilt_cosine * turn_sine,
+            tilt_sine,
+            tilt_cosine * turn_cosine,
+        ]
+    }
+
+    fn pedacos(sketch: &Sketch, pose: (f64, f64)) -> (Vec<Piece>, Vec<Piece>, f64) {
+        let view = bounds(sketch);
+        let whole: Vec<Piece> = (0..3)
+            .filter_map(|row| {
+                let shown = Shown {
+                    plane: sketch.plane(row)?,
+                    progress: 1.0,
+                    alpha: 1.0,
+                };
+                Piece::new(row, shown, view.low(), view.high())
+            })
+            .collect();
+        let mut sorted = Vec::new();
+        let size = view.half[0];
+        stack(whole.clone(), sentido(pose), 1e-9 * size, &mut sorted);
+        (whole, sorted, size)
+    }
+
+    fn area(piece: &Piece) -> f64 {
+        let first = piece.points[0];
+        let sum = piece.points.windows(2).fold([0.0; 3], |sum, pair| {
+            add(sum, cross(sub(pair[0], first), sub(pair[1], first)))
+        });
+        dot(sum, sum).sqrt() / 2.0
+    }
+
+    #[test]
+    fn ondas_iguais_as_da_biblioteca() {
+        for step in -1440..=1440 {
+            let degrees = f64::from(step) / 2.0;
+            let (sine, cosine) = wave(degrees);
+            assert!(
+                (sine - degrees.to_radians().sin()).abs() < 1e-14,
+                "{degrees}"
+            );
+            assert!(
+                (cosine - degrees.to_radians().cos()).abs() < 1e-14,
+                "{degrees}"
+            );
+        }
+    }
+
+    #[test]
+    fn planos_cortados_nao_perdem_nenhum_pedaco() {
+        for sketch in sistemas3() {
+            for pose in POSES {
+                let (whole, sorted, size) = pedacos(&sketch, pose);
+                for plane in &whole {
+                    let total: f64 = sorted
+                        .iter()
+                        .filter(|piece| piece.row == plane.row)
+                        .map(area)
+                        .sum();
+                    assert!(
+                        (total - area(plane)).abs() < 1e-9 * size * size,
+                        "{pose:?} plano {}",
+                        plane.row
+                    );
+                }
+                for piece in &sorted {
+                    assert!(piece.points.len() >= 3);
+                    assert_eq!(piece.points.len(), piece.seams.len());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn planos_sao_pintados_de_tras_para_a_frente() {
+        let mut cruzamentos = 0;
+        for sketch in sistemas3() {
+            for pose in POSES {
+                let (_, sorted, size) = pedacos(&sketch, pose);
+                let eye = sentido(pose);
+                let ((turn_sine, turn_cosine), _) = (wave(pose.0), wave(pose.1));
+                let across = [turn_cosine, 0.0, -turn_sine];
+                let up = cross(eye, across);
+                let center = bounds(&sketch).center;
+                for step in 0..441 {
+                    let (column, line) = (f64::from(step % 21 - 10), f64::from(step / 21 - 10));
+                    let from = add(
+                        center,
+                        add(
+                            scale(across, column * size * 0.137),
+                            scale(up, line * size * 0.111),
+                        ),
+                    );
+                    let mut last = f64::NEG_INFINITY;
+                    for piece in &sorted {
+                        let plane = piece.shown.plane;
+                        let facing = dot(plane.normal, eye);
+                        if facing.abs() < 1e-6 {
+                            continue;
+                        }
+                        let depth = (plane.offset - dot(plane.normal, from)) / facing;
+                        let hit = add(from, scale(eye, depth));
+                        let count = piece.points.len();
+                        let turns: Vec<f64> = (0..count)
+                            .map(|index| {
+                                let start = piece.points[index];
+                                let end = piece.points[(index + 1) % count];
+                                dot(cross(sub(end, start), sub(hit, start)), plane.normal)
+                            })
+                            .collect();
+                        let margin = 1e-7 * size * size;
+                        let inside = turns.iter().all(|turn| *turn > margin)
+                            || turns.iter().all(|turn| *turn < -margin);
+                        if inside {
+                            assert!(depth >= last - 1e-7 * size, "{pose:?} plano {}", piece.row);
+                            cruzamentos += usize::from(last.is_finite());
+                            last = depth;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(cruzamentos > 5000, "{cruzamentos}");
+    }
+
+    #[test]
+    fn caixa_girada_fica_dentro_da_area() {
+        for sketch in sistemas3() {
+            for (turn, tilt) in POSES {
+                let mut motion = Motion::new();
+                motion.update(&sketch, 0.0, false);
+                motion.turn(
+                    (Pose::REST.turn - turn) / TURN_SPEED,
+                    (tilt - Pose::REST.tilt) / TURN_SPEED,
+                    0.0,
+                );
+                assert_eq!(motion.pose(0.0), Pose { turn, tilt });
+                for (width, height) in [(291.0, 212.0), (163.0, 78.0), (128.0, 240.0)] {
+                    let items = motion.scene(0.0, width, height, 1.0, false);
+                    inside(&items, width, height, 0.01);
+                    let letters: Vec<&Item> = items
+                        .iter()
+                        .filter(|item| matches!(item.shape, Shape::Text { .. }))
+                        .collect();
+                    assert_eq!(letters.len(), 3);
+                    for item in letters {
+                        let Shape::Text { at, .. } = &item.shape else {
+                            panic!();
+                        };
+                        assert!(at.x > 0.0 && at.x < width, "{turn} {tilt} {item:?}");
+                        assert!(
+                            at.y > 0.0 && at.y < height + TEXT_HEIGHT / 2.0,
+                            "{turn} {tilt} {item:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn arrastar_gira_e_o_duplo_clique_volta() {
+        let mut motion = Motion::new();
+        motion.update(&exemplo3(), 0.0, false);
+        let parado = motion.scene(0.0, 291.0, 212.0, 1.0, false);
+        assert!(!motion.straighten(0.0, true));
+        motion.turn(30.0, 10.0, 0.0);
+        assert_eq!(
+            motion.pose(0.0),
+            Pose {
+                turn: 30.0,
+                tilt: 30.0
+            }
+        );
+        assert_ne!(motion.scene(0.0, 291.0, 212.0, 1.0, false), parado);
+        assert!(!motion.busy(0.0, false));
+        motion.turn(0.0, 1000.0, 0.0);
+        assert_eq!(motion.pose(0.0).tilt, TILT_HIGH);
+        motion.turn(0.0, -1000.0, 0.0);
+        assert_eq!(motion.pose(0.0).tilt, TILT_LOW);
+        motion.turn(-500.0, 0.0, 0.0);
+        assert_eq!(motion.pose(0.0).turn, 280.0);
+        assert!(motion.straighten(1.0, true));
+        assert!(motion.busy(1.0, false));
+        assert_eq!(motion.pose(1.0).turn, -80.0, "volta pelo lado mais curto");
+        let meio = motion.pose(1.0 + RETURN / 2.0);
+        assert!(meio.turn > -80.0 && meio.turn < Pose::REST.turn);
+        assert!(!motion.busy(1.0 + RETURN, false));
+        assert_eq!(motion.scene(1.0 + RETURN, 291.0, 212.0, 1.0, false), parado);
+        motion.turn(20.0, 0.0, 2.0);
+        assert!(motion.straighten(2.0, false));
+        assert!(!motion.busy(2.0, false));
+        assert_eq!(motion.scene(2.0, 291.0, 212.0, 1.0, false), parado);
+        motion.turn(20.0, 0.0, 3.0);
+        motion.update(&sistemas3()[1], 3.0, true);
+        assert_eq!(motion.pose(9.0).turn, 35.0, "o ângulo escolhido continua");
+        assert!(Sketch::blank(3).rows.len() == 3 && !Sketch::blank(3).turns());
+        assert!(exemplo3().turns() && !exemplo2().turns());
+    }
+
+    #[test]
+    fn caixa_acena_quando_a_solucao_aparece() {
+        let mut antes = exemplo3();
+        antes.rows[2] = Row::Partial;
+        antes.verdict = Verdict::Pending;
+        let mut motion = Motion::new();
+        motion.update(&antes, 0.0, false);
+        motion.update(&exemplo3(), 1.0, true);
+        assert_eq!(motion.pose(1.0), Pose::REST);
+        let meio = motion.pose(1.0 + SWAY_TIME / 2.0);
+        assert!((meio.turn - (Pose::REST.turn - SWAY)).abs() < 1e-9);
+        assert_eq!(meio.tilt, Pose::REST.tilt);
+        assert!(motion.busy(1.0 + SWAY_TIME - 0.01, true));
+        assert_eq!(motion.pose(1.0 + SWAY_TIME), Pose::REST);
+        motion.turn(0.0, 0.0, 1.0 + SWAY_TIME / 2.0);
+        assert_eq!(motion.pose(9.0), meio, "segurar a caixa interrompe o aceno");
+        let mut parado = Motion::new();
+        parado.update(&antes, 0.0, false);
+        parado.update(&exemplo3(), 1.0, false);
+        assert_eq!(parado.pose(1.0 + SWAY_TIME / 2.0), Pose::REST);
+        let mut plano = Motion::new();
+        plano.update(&Sketch::blank(2), 0.0, false);
+        plano.update(&exemplo2(), 1.0, true);
+        assert_eq!(plano.pose(1.0 + SWAY_TIME / 2.0), Pose::REST);
     }
 
     #[test]
@@ -2755,7 +3249,7 @@ mod tests {
             .iter()
             .filter(|item| {
                 item.ink == Ink::Row(1)
-                    && matches!(item.shape, Shape::Segment { width, .. } if width == 2.0)
+                    && matches!(item.shape, Shape::Segment { width, .. } if width == LINE)
             })
             .map(|item| item.alpha)
             .next()

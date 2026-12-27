@@ -484,7 +484,7 @@ fn textos_fixos_identicos_ao_csharp() {
     );
     assert_eq!(model::AUTHOR_TOOLTIP, "Visitar lucas-lima.xyz");
     assert_eq!(model::AUTHOR_URL, "https://lucas-lima.xyz/");
-    assert_eq!(model::INTRO, "SISTEMAS\nLINEARES.");
+    assert_eq!(model::INTRO, "SISTEMAS LINEARES.");
     assert_eq!(model::FOOTER_METHODS_LABEL, "Passo a passo por");
     assert_eq!(
         model::KEYS,
@@ -1066,6 +1066,10 @@ fn esboco_do_exemplo_2x2_tem_retas_e_ponto() {
     );
 }
 
+fn gira(texto: &str) -> String {
+    format!("{texto} {}", graph::TURN_HINT)
+}
+
 #[test]
 fn esboco_do_exemplo_3x3_e_dos_casos_degenerados() {
     let mut model = Model::new();
@@ -1080,7 +1084,7 @@ fn esboco_do_exemplo_3x3_e_dos_casos_degenerados() {
     );
     assert_eq!(
         model.helper(),
-        "Os três planos se cruzam em (1, 2, 3): esse ponto é a solução do sistema."
+        gira("Os três planos se cruzam em (1, 2, 3): esse ponto é a solução do sistema.")
     );
 
     let mut model = Model::new();
@@ -1114,7 +1118,7 @@ fn esboco_do_exemplo_3x3_e_dos_casos_degenerados() {
         ],
     );
     assert_eq!(model.sketch().verdict, Verdict::Line);
-    assert_eq!(model.helper(), graph::SHARED_LINE);
+    assert_eq!(model.helper(), gira(graph::SHARED_LINE));
     fill(
         &mut model,
         &[
@@ -1124,7 +1128,7 @@ fn esboco_do_exemplo_3x3_e_dos_casos_degenerados() {
         ],
     );
     assert_eq!(model.sketch().verdict, Verdict::Plane);
-    assert_eq!(model.helper(), graph::COINCIDENT_PLANES);
+    assert_eq!(model.helper(), gira(graph::COINCIDENT_PLANES));
     fill(
         &mut model,
         &[
@@ -1135,7 +1139,9 @@ fn esboco_do_exemplo_3x3_e_dos_casos_degenerados() {
     );
     assert_eq!(
         model.helper(),
-        "As outras equações valem para qualquer ponto (0 = 0), então todo o plano da equação 1 é solução."
+        gira(
+            "As outras equações valem para qualquer ponto (0 = 0), então todo o plano da equação 1 é solução."
+        )
     );
     fill(
         &mut model,
@@ -1146,7 +1152,7 @@ fn esboco_do_exemplo_3x3_e_dos_casos_degenerados() {
         ],
     );
     assert_eq!(model.sketch().verdict, Verdict::Nothing { rank: 1 });
-    assert_eq!(model.helper(), graph::PARALLEL_PLANES);
+    assert_eq!(model.helper(), gira(graph::PARALLEL_PLANES));
     fill(
         &mut model,
         &[
@@ -1156,7 +1162,7 @@ fn esboco_do_exemplo_3x3_e_dos_casos_degenerados() {
         ],
     );
     assert_eq!(model.sketch().verdict, Verdict::Nothing { rank: 2 });
-    assert_eq!(model.helper(), graph::NO_COMMON_POINT);
+    assert_eq!(model.helper(), gira(graph::NO_COMMON_POINT));
 }
 
 #[test]

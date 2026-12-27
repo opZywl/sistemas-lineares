@@ -24,20 +24,21 @@ use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
 };
+use windows::Win32::System::SystemServices::MK_LBUTTON;
 use windows::Win32::UI::Accessibility::{
     CUIAutomation, IUIAutomation, ROLE_SYSTEM_GRAPHIC, UIA_ImageControlTypeId,
 };
 use windows::Win32::UI::HiDpi::AdjustWindowRectExForDpi;
-use windows::Win32::UI::Input::KeyboardAndMouse::VK_RETURN;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, VK_RETURN};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, GetWindowRect, IsIconic, SB_BOTTOM, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SendMessageW, SetWindowPos, ShowWindow, WM_VSCROLL,
-    WS_CLIPCHILDREN, WS_EX_CONTROLPARENT, WS_OVERLAPPEDWINDOW,
+    GetClientRect, GetWindowRect, HTCLIENT, HTTRANSPARENT, IsIconic, SB_BOTTOM, SW_SHOWMINNOACTIVE,
+    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SendMessageW, SetWindowPos,
+    ShowWindow, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCHITTEST,
+    WM_VSCROLL, WS_CLIPCHILDREN, WS_EX_CONTROLPARENT, WS_OVERLAPPEDWINDOW,
 };
 
 const LEGENDA_2X2: &str = "As retas se cruzam em (2, 1): esse ponto é a solução do sistema.";
-const LEGENDA_3X3: &str =
-    "Os três planos se cruzam em (1, 2, 3): esse ponto é a solução do sistema.";
+const LEGENDA_3X3: &str = "Os três planos se cruzam em (1, 2, 3): esse ponto é a solução do sistema. Arraste o gráfico para girar.";
 const GRANDES: [[&str; 4]; 3] = [
     ["1234567", "2", "3", "7654321"],
     ["4", "2345678", "6", "8765432"],
@@ -174,6 +175,16 @@ fn repouso(sketch: &Sketch, estado: &Diagnostics, contraste: bool) -> Vec<Item> 
         f64::from(dpi_scale(estado.dpi)),
         contraste,
     )
+}
+
+fn planos_na_cena(itens: &[Item]) -> usize {
+    (0..3)
+        .filter(|linha| {
+            itens.iter().any(|item| {
+                item.ink == Ink::Row(*linha) && matches!(item.shape, Shape::Polygon { .. })
+            })
+        })
+        .count()
 }
 
 fn centro_do_ponto(itens: &[Item], plot: Rect) -> (i32, i32) {
@@ -316,13 +327,7 @@ fn tres_por_tres_mostra_os_planos_e_a_solucao() {
     assert_eq!(atual.graph_scene, graph::describe(&esperado));
     assert_eq!(texto(h.helper), LEGENDA_3X3);
     assert_eq!(posicao_no_canvas(&h, h.graph), plot);
-    let planos = esperado
-        .iter()
-        .filter(|item| {
-            matches!(item.ink, Ink::Row(_)) && matches!(item.shape, Shape::Polygon { .. })
-        })
-        .count();
-    assert_eq!(planos, 3, "três planos translúcidos");
+    assert_eq!(planos_na_cena(&esperado), 3, "três planos translúcidos");
     let imagem = capturar(h.main);
     let regiao = area(plot);
     for (linha, cor) in [theme::ACCENT, theme::MINT, theme::PEACH]
@@ -340,6 +345,96 @@ fn tres_por_tres_mostra_os_planos_e_a_solucao() {
     }
     let (x, y) = centro_do_ponto(&esperado, plot);
     assert!(perto(imagem.cor(x, y), theme::INK, 30), "ponto da solução");
+    fechar(&h);
+}
+
+fn no_grafico(h: &Handles, mensagem: u32, x: i32, y: i32) -> isize {
+    let ponto = ((y & 0xffff) << 16) | (x & 0xffff);
+    let resposta = unsafe {
+        SendMessageW(
+            h.graph,
+            mensagem,
+            Some(WPARAM(MK_LBUTTON.0 as usize)),
+            Some(LPARAM(ponto as isize)),
+        )
+    };
+    pump(h.main);
+    resposta.0
+}
+
+fn girado(estado: &Diagnostics, arrastos: &[(f64, f64)]) -> Vec<Item> {
+    let plot = estado.layout.plot;
+    let unidade = f64::from(dpi_scale(estado.dpi));
+    let mut motion = Motion::new();
+    motion.update(&exemplo(3).sketch(), 0.0, false);
+    for (lado, baixo) in arrastos {
+        motion.turn(lado / unidade, baixo / unidade, 0.0);
+    }
+    motion.scene(1e9, f64::from(plot.w), f64::from(plot.h), unidade, false)
+}
+
+#[test]
+fn arrastar_gira_os_planos_e_dois_cliques_voltam() {
+    let h = janela_animada(false);
+    let passa_direto = HTTRANSPARENT as isize;
+    let segura = HTCLIENT as isize;
+    clicar(&h, Button::Example);
+    assert_eq!(
+        no_grafico(&h, WM_NCHITTEST, 0, 0),
+        passa_direto,
+        "o 2×2 não gira"
+    );
+    clicar(&h, Button::Three);
+    assert_eq!(
+        no_grafico(&h, WM_NCHITTEST, 0, 0),
+        passa_direto,
+        "sem nenhum plano não há o que girar"
+    );
+    clicar(&h, Button::Example);
+    assert_eq!(no_grafico(&h, WM_NCHITTEST, 0, 0), segura, "o 3×3 gira");
+    let parado = estado(&h).graph_scene;
+    no_grafico(&h, WM_MOUSEMOVE, 40, 40);
+    assert_eq!(estado(&h).graph_scene, parado, "passar o mouse não gira");
+    no_grafico(&h, WM_LBUTTONDOWN, 100, 100);
+    assert_eq!(unsafe { GetCapture() }, h.graph, "segura o mouse");
+    assert_eq!(
+        estado(&h).graph_scene,
+        parado,
+        "segurar sem mexer não muda nada"
+    );
+    no_grafico(&h, WM_MOUSEMOVE, 140, 76);
+    let atual = estado(&h);
+    assert_ne!(atual.graph_scene, parado, "o desenho acompanha o arrasto");
+    assert_eq!(
+        atual.graph_scene,
+        graph::describe(&girado(&atual, &[(40.0, -24.0)]))
+    );
+    no_grafico(&h, WM_MOUSEMOVE, -300, 900);
+    let esperado = girado(&estado(&h), &[(40.0, -24.0), (-440.0, 824.0)]);
+    let fora = graph::describe(&esperado);
+    assert_eq!(
+        estado(&h).graph_scene,
+        fora,
+        "o arrasto continua fora do gráfico"
+    );
+    no_grafico(&h, WM_LBUTTONUP, -300, 900);
+    assert!(unsafe { GetCapture() }.is_invalid(), "solta o mouse");
+    no_grafico(&h, WM_MOUSEMOVE, 10, 10);
+    let atual = estado(&h);
+    assert_eq!(atual.graph_scene, fora, "ao soltar, o ângulo fica");
+    assert!(!atual.graph_timer && !atual.graph_busy);
+    assert_eq!(texto(h.helper), LEGENDA_3X3, "girar não muda a legenda");
+    let (x, y) = centro_do_ponto(&esperado, atual.layout.plot);
+    assert!(
+        perto(capturar(h.main).cor(x, y), theme::INK, 30),
+        "o ponto girou na tela"
+    );
+    no_grafico(&h, WM_LBUTTONDBLCLK, 100, 100);
+    assert_eq!(
+        estado(&h).graph_scene,
+        parado,
+        "dois cliques voltam ao começo"
+    );
     fechar(&h);
 }
 
@@ -786,13 +881,7 @@ fn janela_do_usuario_mostra_os_planos_no_3x3() {
         graph::describe(&esperado),
         "a cena desenhada é a do núcleo compartilhado"
     );
-    let planos = esperado
-        .iter()
-        .filter(|item| {
-            matches!(item.ink, Ink::Row(_)) && matches!(item.shape, Shape::Polygon { .. })
-        })
-        .count();
-    assert_eq!(planos, 3, "três planos na cena");
+    assert_eq!(planos_na_cena(&esperado), 3, "três planos na cena");
     assert_eq!(texto(h.helper), LEGENDA_3X3);
     let imagem = capturar(h.main);
     let visivel_na_tela = plot.offset(-resolvido.scroll.0, -resolvido.scroll.1);
@@ -1029,8 +1118,7 @@ fn legenda_longa_do_3x3_aparece_inteira_na_janela_padrao() {
         let legenda = atual.layout.helper;
         let frase = texto(h.helper);
         assert!(
-            frase.starts_with("Os três planos se cruzam em (")
-                && frase.ends_with("esse ponto é a solução do sistema."),
+            frase.starts_with("Os três planos se cruzam em (") && frase.ends_with(graph::TURN_HINT),
             "{frase}"
         );
         let (linhas, metrica, _) = plano_da_legenda(&h, &atual);

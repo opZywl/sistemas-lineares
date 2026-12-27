@@ -1,7 +1,13 @@
 use sistemas_lineares_ui::layout::{self, Layout, Metrics, Rect, d};
 
 const SCALES: [f32; 6] = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5];
-const SIZES: [(i32, i32); 4] = [(1040, 760), (1143, 793), (1600, 1000), (2400, 1400)];
+const SIZES: [(i32, i32); 5] = [
+    (layout::MIN_WIDTH, layout::MIN_HEIGHT),
+    (1143, 793),
+    (layout::BASE_CLIENT_WIDTH, layout::BASE_CLIENT_HEIGHT),
+    (1600, 1000),
+    (2400, 1400),
+];
 
 fn metrics(scale: f32) -> Metrics {
     let input = (16.0 * scale * 1.276).ceil() as i32;
@@ -258,23 +264,23 @@ fn referencia_a_96_dpi() {
             value_height: 41,
         },
     );
-    assert_eq!(layout.author, Rect::new(1143 - 344, 28, 312, 42));
-    assert_eq!(layout.entry, Rect::new(32, 238, 624, 493));
-    assert_eq!(layout.solution, Rect::new(676, 238, 435, 493));
-    assert_eq!(layout.separator, Rect::new(32, 86, 1080, 1));
-    assert_eq!(layout.fields[0][0], Rect::new(87, 432, 163, 46));
-    assert_eq!(layout.editors[0][0], Rect::new(95, 444, 127, 21));
-    assert_eq!(layout.fields[0][3], Rect::new(465, 432, 163, 46));
-    assert_eq!(layout.example, Rect::new(343, 340, 155, 42));
-    assert_eq!(layout.clear, Rect::new(518, 340, 112, 42));
-    assert_eq!(layout.dimension_text, Rect::new(420, 405, 210, 24));
-    assert_eq!(layout.grid_label, Rect::new(58, 406, 350, 22));
+    assert_eq!(layout.author, Rect::new(1143 - 344, 14, 312, 42));
+    assert_eq!(layout.entry, Rect::new(32, 158, 624, 573));
+    assert_eq!(layout.solution, Rect::new(676, 158, 435, 573));
+    assert_eq!(layout.separator, Rect::new(32, 70, 1080, 1));
+    assert_eq!(layout.fields[0][0], Rect::new(87, 352, 163, 46));
+    assert_eq!(layout.editors[0][0], Rect::new(95, 364, 127, 21));
+    assert_eq!(layout.fields[0][3], Rect::new(465, 352, 163, 46));
+    assert_eq!(layout.example, Rect::new(343, 260, 155, 42));
+    assert_eq!(layout.clear, Rect::new(518, 260, 112, 42));
+    assert_eq!(layout.dimension_text, Rect::new(420, 325, 210, 24));
+    assert_eq!(layout.grid_label, Rect::new(58, 326, 350, 22));
     assert_eq!(layout.think, Rect::new(702, 667, 186, 42));
     assert_eq!(layout.copy, Rect::new(898, 667, 187, 42));
-    assert_eq!(layout.sheet, Rect::new(32, 238, 1079, 493));
-    assert_eq!(layout.back, Rect::new(58, 262, 118, 42));
-    assert_eq!(layout.copy_steps, Rect::new(913, 262, 172, 42));
-    assert_eq!(layout.tile_values[0], Rect::new(770, 413, 295, 41));
+    assert_eq!(layout.sheet, Rect::new(32, 158, 1079, 573));
+    assert_eq!(layout.back, Rect::new(58, 182, 118, 42));
+    assert_eq!(layout.copy_steps, Rect::new(913, 182, 172, 42));
+    assert_eq!(layout.tile_values[0], Rect::new(770, 333, 295, 41));
     assert_eq!(layout.footer, Rect::new(33, 750, 470, 25));
     assert_eq!(layout.shortcut, Rect::new(658, 750, 450, 25));
     let three = layout::compute(
@@ -290,14 +296,14 @@ fn referencia_a_96_dpi() {
     assert_eq!(three.fields[0][0].w, 116);
     assert_eq!(
         three.fields[2][3],
-        Rect::new(32 + 55 + 3 * (116 + 26), 238 + 194 + 100, 116, 46)
+        Rect::new(32 + 55 + 3 * (116 + 26), 158 + 194 + 100, 116, 46)
     );
 }
 
 #[test]
 fn area_rolavel_como_no_csharp() {
     assert_eq!(layout::content_size(1.0, 1160, 810, 17, 17), (1143, 793));
-    assert_eq!(layout::content_size(1.0, 607, 424, 17, 17), (1040, 760));
+    assert_eq!(layout::content_size(1.0, 607, 424, 17, 17), (1040, 700));
     assert_eq!(layout::content_size(1.5, 1740, 1215, 26, 26), (1142, 792));
     let full = layout::viewport(1.0, 1160, 810, 17, 17);
     assert!(!full.horizontal && !full.vertical);
@@ -305,8 +311,8 @@ fn area_rolavel_como_no_csharp() {
     let small = layout::viewport(1.0, 624, 441, 17, 17);
     assert!(small.horizontal && small.vertical);
     assert_eq!((small.client_w, small.client_h), (607, 424));
-    assert_eq!((small.content_w, small.content_h), (1040, 760));
-    assert_eq!(small.max_scroll(), (1040 - 607, 760 - 424));
+    assert_eq!((small.content_w, small.content_h), (1040, 700));
+    assert_eq!(small.max_scroll(), (1040 - 607, 700 - 424));
 }
 
 #[test]
@@ -545,21 +551,27 @@ fn painel_do_grafico_abaixo_das_equacoes_ate_o_fim_do_card() {
         value_height: 41,
     };
     let two = layout::compute(1.0, 1143, 793, 2, metrics);
-    assert_eq!(two.graph, Rect::new(58, 538, 572, 171));
-    assert_eq!(two.plot, Rect::new(62, 542, 251, 163));
-    assert_eq!(two.helper, Rect::new(329, 542, 285, 163));
+    assert_eq!(two.graph, Rect::new(58, 458, 572, 251));
+    assert_eq!(two.plot, Rect::new(62, 462, 284, 243));
+    assert_eq!(two.helper, Rect::new(362, 462, 252, 243));
     let three = layout::compute(1.0, 1143, 793, 3, metrics);
-    assert_eq!(three.graph, Rect::new(58, 588, 572, 121));
-    assert_eq!(three.plot, Rect::new(62, 592, 237, 113));
-    assert_eq!(three.helper, Rect::new(315, 592, 299, 113));
-    let base = layout::compute(1.0, 1160, 810, 3, metrics);
-    assert_eq!(base.plot, Rect::new(62, 592, 256, 130));
-    let small = layout::compute(1.0, 1040, 760, 3, metrics);
-    assert_eq!(small.graph, Rect::new(58, 588, 512, 88));
-    assert_eq!(small.plot, Rect::new(62, 592, 168, 80));
-    let mut tiny = layout::compute(1.0, 1040, 700, 3, metrics);
+    assert_eq!(three.graph, Rect::new(58, 508, 572, 201));
+    assert_eq!(three.plot, Rect::new(62, 512, 284, 193));
+    assert_eq!(three.helper, Rect::new(362, 512, 252, 193));
+    let base = layout::compute(
+        1.0,
+        layout::BASE_CLIENT_WIDTH,
+        layout::BASE_CLIENT_HEIGHT,
+        3,
+        metrics,
+    );
+    assert_eq!(base.plot, Rect::new(62, 512, 294, 240));
+    let small = layout::compute(1.0, layout::MIN_WIDTH, layout::MIN_HEIGHT, 3, metrics);
+    assert_eq!(small.graph, Rect::new(58, 508, 512, 108));
+    assert_eq!(small.plot, Rect::new(62, 512, 210, 100));
+    let mut tiny = layout::compute(1.0, 1040, 640, 3, metrics);
     assert!(tiny.graph.is_empty());
     assert_eq!(tiny.helper.y, tiny.fields[2][3].bottom() + 4);
-    tiny = layout::compute(1.0, 1040, 700, 2, metrics);
+    tiny = layout::compute(1.0, 1040, 640, 2, metrics);
     assert!(!tiny.graph.is_empty());
 }
