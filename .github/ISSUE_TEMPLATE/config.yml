@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/opZywl/sistemas-lineares/security/advisories/new
+    about: Security flaws are handled privately. Do not open a public issue. / Falhas de segurança são tratadas em privado.
+  - name: Troubleshooting
+    url: https://github.com/opZywl/sistemas-lineares/blob/main/README.md#troubleshooting
+    about: The Windows warning, a red field, the missing linker and other common cases.
+  - name: Resolução de problemas
+    url: https://github.com/opZywl/sistemas-lineares/blob/main/README.pt-BR.md#resolu%C3%A7%C3%A3o-de-problemas
+    about: O aviso do Windows, um campo vermelho, o linker que falta e outros casos comuns.

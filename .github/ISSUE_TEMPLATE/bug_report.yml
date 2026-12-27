@@ -1,0 +1,66 @@
+name: Report a bug
+description: A wrong answer, or something that does not work as it should. / Uma resposta errada, ou algo que não funciona como deveria.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! The more details, the faster it gets fixed.
+        You can write in English or Portuguese. / Pode escrever em português.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen? / Onde aconteceu?
+      options:
+        - Answer / Resposta
+        - Graph / Gráfico
+        - Modo pensar
+        - Typing and keyboard / Digitação e teclado
+        - Screen reader or high contrast / Leitor de tela ou alto contraste
+        - Installing or opening / Instalação ou abertura
+        - Building (abrir.cmd, abrir.sh) / Compilação (abrir.cmd, abrir.sh)
+        - Other / Outro
+    validations:
+      required: true
+  - type: dropdown
+    id: version
+    attributes:
+      label: Which version? / Qual versão?
+      options:
+        - Online
+        - Windows (SistemasLineares-Windows.exe)
+        - Linux (SistemasLineares-Linux)
+        - Browser file (SistemasLineares-Navegador.html) / Arquivo do navegador
+        - Built from the source / Compilada pelo código
+    validations:
+      required: true
+  - type: textarea
+    id: system
+    attributes:
+      label: The system you typed / O sistema que você digitou
+      description: One equation per line, with the numbers as you typed them. / Uma equação por linha, com os números como você digitou.
+      placeholder: |
+        1   1    1    6
+        2   -1   1    3
+        1   2    -1   2
+      render: text
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened? / O que aconteceu?
+      description: What you did, what you expected and what you got instead. A picture helps. / O que você fez, o que esperava e o que veio no lugar. Uma imagem ajuda.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: System and browser / Sistema e navegador
+      placeholder: Windows 11 / Ubuntu 24.04, GNOME / Galaxy S23, Chrome
+  - type: textarea
+    id: logs
+    attributes:
+      label: Errors / Erros
+      description: |
+        If it failed while building, paste the end of what the window showed.
+        Se falhou ao compilar, cole o fim do que a janela mostrou.
+      render: shell
