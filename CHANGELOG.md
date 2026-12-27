@@ -6,6 +6,29 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+## [1.1.0] - 2026-12-27
+
+### Destaques
+- O gráfico do 3×3 gira: arraste para ver os planos de qualquer lado.
+- Os planos se atravessam de verdade, e o que está na frente cobre o que está atrás.
+- O gráfico ficou bem maior, e o ícone do programa, nítido em todos os tamanhos.
+- Dá para usar no navegador, sem baixar nada: [opzywl.github.io/sistemas-lineares](https://opzywl.github.io/sistemas-lineares/).
+
+### Adicionado
+- **Gráfico 3×3 que gira:** arraste com o mouse ou com o dedo para ver os planos de qualquer lado. O ângulo fica onde você soltar, e dois cliques voltam ao começo. Quando a resposta aparece, a caixa balança uma vez, para mostrar que dá para girar. Vale no Windows, no Linux e no navegador.
+- **Versão online:** [opzywl.github.io/sistemas-lineares](https://opzywl.github.io/sistemas-lineares/) abre a mesma versão HTML, no computador ou no celular. Depois da primeira visita, ela funciona sem internet e pode ser instalada como aplicativo. O endereço com `#exemplo` no fim já abre com o 3×3 resolvido.
+- **Documentação em inglês:** o README, a instalação, a compilação e a arquitetura saem nos dois idiomas.
+
+### Alterado
+- Os planos do 3×3 são cortados onde se cruzam e pintados de trás para a frente. Antes, os três ficavam transparentes, um sobre o outro, e não dava para saber qual estava na frente.
+- O título ocupa uma linha só, e o espaço foi para o gráfico: na janela padrão, o do 2×2 passou de 256×180 para 294×290 pixels e o do 3×3, de 256×130 para 294×240.
+- A janela abre com 1160×840 pixels, em vez de 1160×810, e tudo cabe sem rolar a partir de 1040×700, em vez de 1040×760.
+- Os cards têm uma borda só, e as retas ficaram mais grossas, sem o brilho em volta.
+
+### Corrigido
+- O ícone do programa era uma imagem só, de 64×64 pixels e quatro cores, esticada nos outros tamanhos. Agora cada tamanho, de 16 a 256 pixels, tem o próprio desenho, no Windows e no Linux, e a versão HTML ganhou ícone na aba do navegador.
+- Os sinais entre os campos ficam na altura dos números, e a letra de cada resposta, na linha do valor.
+
 ## [1.0.1] - 2026-11-25
 
 ### Destaques
@@ -150,7 +173,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Entrada de inteiros, decimais com vírgula ou ponto, frações e notação científica, com aviso no campo inválido.
 - Testes: 3.421 verificações, auditoria de 76.674 sistemas com 1.703.886 verificações independentes e paridade entre C# e JavaScript.
 
-[Não lançado]: https://github.com/opZywl/sistemas-lineares/compare/v1.0.1...HEAD
+[Não lançado]: https://github.com/opZywl/sistemas-lineares/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/opZywl/sistemas-lineares/releases/tag/v1.1.0
 [1.0.1]: https://github.com/opZywl/sistemas-lineares/releases/tag/v1.0.1
 [1.0.0]: https://github.com/opZywl/sistemas-lineares/releases/tag/v1.0.0
 [4.0.0]: https://github.com/opZywl/sistemas-lineares/releases/tag/v4.0.0
