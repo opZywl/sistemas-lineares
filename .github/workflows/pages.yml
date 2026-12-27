@@ -1,0 +1,69 @@
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - SistemasLineares.html
+      - site/**
+      - tools/build-site.cjs
+      - tests/Site.cjs
+      - .github/workflows/pages.yml
+  pull_request:
+    branches: [main]
+    paths:
+      - SistemasLineares.html
+      - site/**
+      - tools/build-site.cjs
+      - tests/Site.cjs
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  site:
+    name: Montar e conferir o site
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v7
+
+      - name: Instalar o Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Montar e conferir
+        run: node tests/Site.cjs
+
+      - name: Enviar o site
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  publicar:
+    name: Publicar no GitHub Pages
+    if: github.ref == 'refs/heads/main'
+    needs: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publicar.outputs.page_url }}
+
+    steps:
+      - name: Publicar
+        id: publicar
+        uses: actions/deploy-pages@v5

@@ -1,6 +1,7 @@
 .idea/
 /SistemasLineares.exe
 native/target/
+_site/
 tests/*.exe
 tests/*.tsv
 legado/csharp/*.exe

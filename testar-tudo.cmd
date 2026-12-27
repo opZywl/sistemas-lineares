@@ -55,12 +55,14 @@ echo %AMARELO% AVISO %NORMAL% Compilador do .NET Framework nao encontrado: parid
 
 :javascript
 echo.
-echo [3/4] Versao HTML (JavaScript): respostas, potencias, grafico, modelo da tela e Modo pensar...
+echo [3/4] Versao HTML (JavaScript): respostas, potencias, grafico, modelo da tela, Modo pensar e site...
 where node >nul 2>nul
 if errorlevel 1 goto semnode
 node "%~dp0tools\build-portable.cjs"
 if errorlevel 1 goto falhajs
 node "%~dp0tests\PortableTests.cjs" "%FIXTURES%" "%PASSOS%" "%POTENCIAS%" "%GRAFICOS%"
+if errorlevel 1 goto falhajs
+node "%~dp0tests\Site.cjs"
 if errorlevel 1 goto falhajs
 
 echo.
