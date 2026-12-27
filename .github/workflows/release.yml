@@ -21,7 +21,7 @@ jobs:
 
     steps:
       - name: Baixar o código
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Conferir a versão e o CHANGELOG
         shell: pwsh
@@ -45,7 +45,7 @@ jobs:
           shared-key: release
 
       - name: Instalar o Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
 
@@ -99,7 +99,7 @@ jobs:
 
     steps:
       - name: Baixar o código
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Ler a toolchain fixada
         id: toolchain
@@ -157,7 +157,7 @@ jobs:
 
     steps:
       - name: Baixar o código
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Juntar os arquivos
         uses: actions/download-artifact@v8

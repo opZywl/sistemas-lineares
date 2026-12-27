@@ -21,7 +21,7 @@ jobs:
 
     steps:
       - name: Baixar o código
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Ler a toolchain fixada
         id: toolchain
@@ -41,7 +41,7 @@ jobs:
           shared-key: release
 
       - name: Instalar o Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
 
@@ -71,7 +71,7 @@ jobs:
         run: ./.github/scripts/sha256.ps1 -Executavel native/target/release/SistemasLineares.exe -Html SistemasLineares.html
 
       - name: Enviar os arquivos
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: sistemas-lineares-windows
           path: |
@@ -87,7 +87,7 @@ jobs:
 
     steps:
       - name: Baixar o código
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Ler a toolchain fixada
         id: toolchain
@@ -132,7 +132,7 @@ jobs:
           echo "::notice title=SHA-256 SistemasLineares-Linux::$(cut -d' ' -f1 SHA256SUMS-linux.txt)"
 
       - name: Enviar os arquivos
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: sistemas-lineares-linux
           path: |
