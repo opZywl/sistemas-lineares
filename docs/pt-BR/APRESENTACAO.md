@@ -2,7 +2,7 @@
 
 Lucas Lima · RA 185964
 
-O objetivo é receber os coeficientes de um sistema linear 2×2 ou 3×3 e apresentar sua classificação e solução. A interface representa cada equação na forma a·x + b·y = c, ou a·x + b·y + c·z = d.
+Este é um roteiro para a aula: o método, os exemplos prontos e onde cada parte está no código. O objetivo do app é receber os coeficientes de um sistema linear 2×2 ou 3×3 e apresentar sua classificação e solução. A interface representa cada equação na forma a·x + b·y = c, ou a·x + b·y + c·z = d.
 
 ## Método matemático
 
@@ -20,9 +20,9 @@ Não há botão de resolver: a resposta aparece assim que o último campo é pre
 
 ## Gráfico do sistema
 
-Abaixo das equações, o gráfico mostra o sistema enquanto se digita. No 2×2, cada equação a·x + b·y = c é uma reta, e a solução única é o ponto onde as retas se cruzam, com as coordenadas marcadas nos eixos. Retas paralelas nunca se cruzam (sistema sem solução), e retas coincidentes se sobrepõem (infinitas soluções). No 3×3, cada equação é um plano; a solução única é o ponto comum aos três, e as linhas claras mostram onde cada par de planos se encontra.
+Abaixo das equações, o gráfico mostra o sistema enquanto se digita. No 2×2, cada equação a·x + b·y = c é uma reta, e a solução única é o ponto onde as retas se cruzam, com as coordenadas marcadas nos eixos. Retas paralelas nunca se cruzam (sistema sem solução), e retas coincidentes se sobrepõem (infinitas soluções). No 3×3, cada equação é um plano; a solução única é o ponto comum aos três, e as linhas claras mostram onde cada par de planos se encontra. Arraste o gráfico para girar e ver os planos de qualquer lado: o que está na frente cobre o que está atrás. Dois cliques voltam ao ângulo do começo.
 
-Cada reta ou plano tem a cor do número da sua equação, e a legenda ao lado diz o que o gráfico mostra. A classificação vem da conta exata; o desenho só ilustra. Em uma apresentação, use o exemplo 2×2 e mude o termo independente de uma equação: a reta desliza e o ponto da solução acompanha.
+Cada reta ou plano tem a cor do número da sua equação, e a legenda ao lado diz o que o gráfico mostra. A classificação vem da conta exata; o desenho só ilustra. Em uma apresentação, use o exemplo 2×2 e mude o termo independente de uma equação: a reta desliza e o ponto da solução acompanha. Depois, resolva o exemplo 3×3 e gire o gráfico até os três planos aparecerem quase de perfil: fica fácil ver que eles só têm um ponto em comum.
 
 ## Modo pensar
 
@@ -55,8 +55,19 @@ Mostre também como o app ajuda a corrigir a entrada:
 
 ## Onde explicar no código
 
-Em native/core/src/lib.rs, `Rational::parse` interpreta os números, e native/core/src/power.rs lê as potências e os parênteses; a estrutura `Rational` implementa as operações exatas; `solve` efetua a eliminação; e `format` escreve as respostas, inclusive com parâmetros livres. Em native/core/src/steps.rs, `walkthrough` monta os passos do Modo pensar para cada método; native/core/tests/passos.rs refaz cada operação de linha, recalcula cada determinante pela definição e confere que os três métodos chegam à resposta do `solve`. Em native/core/tests/robustez.rs, os resultados são conferidos por métodos independentes: posto por menores, regra de Cramer e substituição nas equações originais. O estado da tela, com a resposta automática e os avisos, fica em native/ui/src/model.rs e é o mesmo nos apps de Windows e de Linux. O gráfico é calculado em native/ui/src/graph.rs (retas, planos recortados pela caixa, legenda e animação) e desenhado do mesmo jeito no Windows, no Linux e no HTML, cujo porte fica em portable/graph.js. A janela do Windows fica em native/app/src/window.rs, e a do Linux em native/linux/src/app.rs.
+| Parte | Onde está |
+|---|---|
+| Leitura dos números e frações exatas | `Rational`, em [`lib.rs`](../../native/core/src/lib.rs), e as potências em [`power.rs`](../../native/core/src/power.rs) |
+| Eliminação de Gauss-Jordan e texto da resposta | `solve` e `format`, em [`lib.rs`](../../native/core/src/lib.rs) |
+| Passos do Modo pensar | `walkthrough`, em [`steps.rs`](../../native/core/src/steps.rs) |
+| Estado da tela, resposta automática e avisos | [`model.rs`](../../native/ui/src/model.rs), o mesmo no Windows e no Linux |
+| Gráfico: retas, planos, legenda e animação | [`graph.rs`](../../native/ui/src/graph.rs), com o porte em [`graph.js`](../../portable/graph.js) |
+| Janela | [`window.rs`](../../native/app/src/window.rs) no Windows e [`app.rs`](../../native/linux/src/app.rs) no Linux |
 
-A versão anterior, em C#, fica em legado/csharp como implementação de referência: as duas dão as mesmas respostas, byte a byte.
+Os testes também rendem uma boa explicação. O [`robustez.rs`](../../native/core/tests/robustez.rs) confere 76.674 respostas por caminhos independentes: posto por menores, regra de Cramer e substituição nas equações originais. O [`passos.rs`](../../native/core/tests/passos.rs) refaz cada operação de linha, recalcula cada determinante pela definição e confere que os três métodos chegam à mesma resposta. A versão anterior, em C#, fica em `legado/csharp` como referência: as duas dão as mesmas respostas, byte a byte.
 
-Antes da apresentação, abra a versão escolhida no computador que será utilizado e execute os exemplos acima. Leve o SistemasLineares-Windows.exe (Windows) ou o SistemasLineares-Linux (Linux), baixados da página de Releases, e o SistemasLineares-Navegador.html offline. Os apps são arquivos únicos e não precisam de instalação. Consulte o README para os requisitos de execução e formatos de entrada.
+## Antes da apresentação
+
+- Abra a versão escolhida no computador que será usado e passe pelos exemplos acima.
+- Leve o `SistemasLineares-Windows.exe` ou o `SistemasLineares-Linux` e também o `SistemasLineares-Navegador.html`, da [última versão](https://github.com/opZywl/sistemas-lineares/releases/latest). São arquivos únicos, sem instalação, e funcionam sem internet.
+- Com internet, [opzywl.github.io/sistemas-lineares/#exemplo](https://opzywl.github.io/sistemas-lineares/#exemplo) já abre com o 3×3 resolvido, também no celular de quem está assistindo.

@@ -126,7 +126,7 @@ if ($destaques.Count -gt 0) {
 if ($env:GITHUB_SERVER_URL -and $env:GITHUB_REPOSITORY) {
     $base = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/v$Versao"
     $notas.Add('')
-    $notas.Add("[Como instalar e conferir o SHA-256]($base/docs/INSTALANDO.md) · [Histórico completo]($base/CHANGELOG.md)")
+    $notas.Add("[Como instalar e conferir o SHA-256]($base/docs/pt-BR/INSTALANDO.md) · [How to install and check it]($base/docs/INSTALL.md) · [Histórico completo]($base/CHANGELOG.md)")
 }
 
 $texto = ($notas -join "`n") + "`n"
