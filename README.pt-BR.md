@@ -77,7 +77,7 @@ Para ter no computador, baixe um arquivo da [última versão](https://github.com
 Não há nada para instalar nem para baixar além disso. O `.exe` não tem assinatura digital, então o Windows pode avisar na primeira vez: escolha **Mais informações** e depois **Executar assim mesmo**. O [guia de instalação](docs/pt-BR/INSTALANDO.md) mostra como conferir o arquivo, pôr o app no menu Iniciar e remover.
 
 ### Pelo código
-No Windows, você precisa do [Git](https://git-scm.com/download/win), do [rustup](https://rustup.rs) e do [Visual Studio Build Tools](https://visualstudio.microsoft.com/pt-br/visual-cpp-build-tools/) com **Desenvolvimento para desktop com C++**.
+No Windows, você precisa do [Git](https://git-scm.com/download/win), do [rustup](https://rustup.rs) e do [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) com **Desenvolvimento para desktop com C++**.
 
 ```bat
 git clone https://github.com/opZywl/sistemas-lineares.git

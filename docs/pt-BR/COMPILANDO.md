@@ -10,7 +10,7 @@ Você precisa de:
 
 - Windows 10 ou 11 de 64 bits;
 - [Git](https://git-scm.com/download/win) e [rustup](https://rustup.rs);
-- [Visual Studio Build Tools](https://visualstudio.microsoft.com/pt-br/visual-cpp-build-tools/) 2022 ou mais novo, com **Desenvolvimento para desktop com C++**. Ele traz o linker e o Windows SDK, que põe o ícone e a versão no `.exe`.
+- [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) 2022 ou mais novo, com **Desenvolvimento para desktop com C++**. Ele traz o linker e o Windows SDK, que põe o ícone e a versão no `.exe`.
 
 Para a validação completa, também o [Node.js 18](https://nodejs.org) ou mais novo e o Google Chrome. O compilador de C# já vem no Windows, no .NET Framework 4. Sem um deles, o `testar-tudo.cmd` pula aquela parte e avisa.
 
